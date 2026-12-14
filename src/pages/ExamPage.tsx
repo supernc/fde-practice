@@ -8,6 +8,7 @@ import Button from '../components/common/Button';
 import { ConfirmModal } from '../components/common/Modal';
 import { FileText, Clock, Target, AlertTriangle } from 'lucide-react';
 import { toggleFavorite, getFavorites } from '../services/storage';
+import { getExamPool } from '../services/questionService';
 import { EXAM_DURATION_SECONDS, EXAM_MULTIPLE_COUNT, EXAM_POINTS, EXAM_QUESTION_COUNT, EXAM_SINGLE_COUNT } from '../data/exam';
 
 export default function ExamPage() {
@@ -34,7 +35,7 @@ export default function ExamPage() {
             <FileText size={36} className="text-white" />
           </div>
           <h2 className="text-2xl font-bold gradient-text mb-2">FDE 模拟考试</h2>
-          <p className="text-text-secondary mb-8">按十章权重抽题，优先选取上一卷未出现的题目。同一场景的决策题与证据题分卷练习。</p>
+          <p className="text-text-secondary mb-8">从 {getExamPool().length} 道原创题中按十章权重抽题，优先避开最近三卷的场景。同一场景的决策题与证据题不会同时出现。</p>
 
           <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2 sm:gap-4 mb-8">
             <div className="bg-bg-card rounded-xl p-4">

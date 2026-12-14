@@ -5,8 +5,17 @@ import assert from 'node:assert/strict';
 const read = path => fs.readFileSync(path, 'utf8');
 const course = JSON.parse(read('src/data/course.json'));
 const target = 'src/data/questions.json';
-const bank = JSON.parse(read(target)).filter(q => !q.id.startsWith('case-'));
-const rows = read('scripts/data/lesson-cases.txt').trim().split('\n').map(row => row.split('|'));
+const bank = [];
+const orders = JSON.parse(read('scripts/data/legacy-order.json'));
+const version = JSON.parse(read('package.json')).version;
+function source(file, width) {
+  return read('scripts/data/'+file).trim().split(/\r?\n/).map((row, index) => {
+    const fields = row.split('|').map(field => field.trim());
+    assert.ok(fields.length === width && fields.every(Boolean), `${file}:${index+1}`);
+    return fields;
+  });
+}
+const rows = source('lesson-cases.txt', 6);
 const lessons = course.chapters.flatMap(chapter => chapter.notes.map(note => ({chapter,note})));
 assert.equal(rows.length, lessons.length);
 const cases = lessons.map(({chapter,note}, i) => {
@@ -15,27 +24,40 @@ const cases = lessons.map(({chapter,note}, i) => {
   return {chapter,note,scene,action,wrong:rest.slice(0,3),evidence:rest[3]};
 });
 const hash = text => createHash('sha256').update(text).digest('hex');
-const ordered = (array,seed) => [...array].sort((a,b)=>hash(seed+a.text).localeCompare(hash(seed+b.text)));
+// 旧版按选项文本排序，改写一个字就可能改变历史答案。固定旧题排列，新题只按 ID 和原始槽位排序。
+function ordered(items, id) {
+  if (id.startsWith('case-')) {
+    const order = orders[id];
+    assert.equal([...order].sort().join(''), '0123', id);
+    return [...order].map(i => items[i]);
+  }
+  if (!id.startsWith('v2-')) return items;
+  return [0,1,2,3].sort((a,b) => hash(id+a).localeCompare(hash(id+b))).map(i => items[i]);
+}
 const labels = 'ABCD';
 const choice = (text,valid=false,reason='') => ({text,valid,reason});
 function add(c,id,stem,items,analysis,category,related=[]) {
   const options = ordered(items,id);
+  assert.equal(new Set(options.map(item => item.text)).size, 4, id);
   const answers = options.flatMap((item,i)=>item.valid?[labels[i]]:[]);
   bank.push({id,stem,options:options.map((item,i)=>({label:labels[i],text:item.text})),answer:answers,
-    type:answers.length===1?'single':'multiple',chapter:c.chapter.id,subChapter:c.note.id,tags:[c.note.title,category],
+    type:answers.length===1?'single':'multiple',chapter:c.chapter.id,subChapter:c.note.id,tags:[c.note.title,category].filter(Boolean),
     analysis:[analysis,...options.map((item,i)=>item.reason ? labels[i]+'．'+item.reason:'')].filter(Boolean).join('\n'),
-    wikiUrl:c.chapter.url,difficulty:category==='综合辨析'?3:2,
-    relatedLessons:related.map(k=>k.note.id)});
+    wikiUrl:c.chapter.url,difficulty:category==='综合辨析'?3:(!category && answers.length===1?1:2),
+    relatedLessons:category ? related.map(k=>k.note.id) : undefined});
 }
-const transfers = read('scripts/data/transfer-cases.txt').trim().split('\n');
+function authored(id, [lesson, stem, key, a, b, c, d, reason], category) {
+  const topic = cases.find(c => c.note.id === lesson);
+  assert.ok(topic && /^[ABCD]{1,3}$/.test(key) && new Set(key).size === key.length, id);
+  const items = [a,b,c,d].map((text,i) => choice(text,key.includes(labels[i])));
+  add(topic,id,stem,items,reason,category);
+}
+for (const [id, ...row] of source('base.txt', 9)) authored(id, row);
+const transfers = source('transfer-cases.txt', 8);
 assert.equal(transfers.length, lessons.length);
 for (const [index, row] of transfers.entries()) {
-  const [lesson, stem, key, a, b, c, d, reason] = row.split('|');
-  const topic = cases[index];
-  assert.equal(lesson, topic.note.id);
-  assert.ok(reason && /^[ABCD]{1,3}$/.test(key));
-  const items = [a,b,c,d].map((text,i) => choice(text,key.includes(labels[i])));
-  add(topic,'case-'+lesson+'-transfer',stem,items,reason,'考点应用');
+  assert.equal(row[0], cases[index].note.id);
+  authored('case-'+row[0]+'-transfer',row,'考点应用');
 }
 for (const c of cases) {
   const id='case-'+c.note.id;
@@ -76,12 +98,41 @@ for (const c of cases) {
   }
 }
 assert.equal(bank.length,600);
+for (const file of fs.readdirSync('scripts/data/v2').filter(f => f.endsWith('.txt')).sort()) {
+  for (const [id, ...row] of source('v2/'+file, 9)) {
+    assert.ok(id.startsWith('v2-'), id);
+    authored(id, row, '考纲专项');
+  }
+}
+assert.equal(new Set(bank.map(q=>q.id)).size,bank.length);
 assert.equal(new Set(bank.map(q=>q.stem)).size,bank.length);
 assert.equal(used.size,304);
-fs.writeFileSync(target,JSON.stringify(bank,null,2)+'\n');
+function output(path, text) {
+  if (process.argv.includes('--check')) {
+    assert.ok(read(path) === text, `${path} 与题源不一致，请运行 npm run bank`);
+  } else {
+    fs.writeFileSync(path, text);
+  }
+}
+output(target,JSON.stringify(bank,null,2)+'\n');
 const archive='public/fde-study-notes.md';
-const intro=read(archive).split('## 原创练习题与解析')[0];
+const intro = [
+  '# 腾讯云 FDE 备考资料存档',
+  `题库 v${version} · 公开考试指南与课程目录核对日期 ${course.reviewed}`,
+  '## 认证与考试',
+  '- 线下理论，120 分钟，70 / 100 分通过。\n- 单选 40 题，每题 1.5 分；多选 20 题，每题 2 分，错选或漏选不得分。\n- 前十章按考试权重组卷，第 11、12 章为案例和回顾。',
+  '本站为原创练习，非官方试题。情境中的限额、时间和阈值仅用于解题，具体产品规格及操作以当期官方课程为准。',
+  '## 官方入口',
+  course.sources.map(([title,url,desc])=>`- [${title}](${url})。${desc}`).join('\n'),
+  ...course.chapters.flatMap(c => [
+    `## ${String(c.id).padStart(2,'0')} ${c.title}`, c.summary,
+    `[官方原页](${c.url})` + (c.weight ? ` · 官方权重 ${c.weight}%` : ''),
+    ...c.notes.flatMap(n => [`### ${n.id} ${n.title}`, n.body])
+  ]),
+  '## 原创练习题与解析',
+  `共 ${bank.length} 道。每套模考按十章权重抽取 60 题。`,
+].join('\n\n');
 const entries=bank.map(q=>['### '+q.id+' '+(q.type==='single'?'单选':'多选'),'',
   q.stem,'',...q.options.map(o=>'- '+o.label+'. '+o.text),'','答案 '+q.answer.join('、')+'。',q.analysis,'',
   '[官方课程]('+q.wikiUrl+')'].join('\n'));
-fs.writeFileSync(archive,intro+'## 原创练习题与解析\n\n共 600 道。每套模考按十章权重抽取 60 题。\n\n'+entries.join('\n\n')+'\n');
+output(archive,intro+'\n\n'+entries.join('\n\n')+'\n');

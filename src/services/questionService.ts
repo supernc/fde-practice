@@ -84,12 +84,22 @@ export function getRandomQuestionsFromIds(
   return shuffled.slice(0, Math.min(count, shuffled.length));
 }
 
-// 按考试大纲比例抽题（模拟考试用）
+export function getExamPool(): Question[] {
+  return getAllQuestions().filter(q => q.chapter <= EXAM_DISTRIBUTION.length && !q.tags.includes('综合辨析'));
+}
+
+const sceneKey = (id: string) => id.replace(/-(action|evidence)$/, '-scene');
+
+// 按考试大纲比例抽题；候选不足时优先复用更早的场景。
 export function getExamQuestions(): Question[] {
-  const all = getAllQuestions().filter(q => !q.tags.includes('综合辨析'));
-  const history = getExamHistory();
-  const last = history[history.length - 1];
-  const previous = new Set(last?.questionIds ?? Object.keys(last?.answers ?? {}));
+  const all = getExamPool();
+  const recent = new Map<string, number>();
+  getExamHistory().slice(-3).forEach((exam, index) => {
+    const ids = Array.isArray(exam.questionIds) ? exam.questionIds : Object.keys(exam.answers);
+    for (const id of ids) {
+      if (typeof id === 'string') recent.set(sceneKey(id), index + 1);
+    }
+  });
   const examQuestions = EXAM_DISTRIBUTION.flatMap(([single, multiple], index) => {
     const pool = shuffleArray(all.filter(q => q.chapter === index + 1));
     const chosen: Question[] = [];
@@ -98,13 +108,14 @@ export function getExamQuestions(): Question[] {
     // Select the scarcer multiple-choice items first, then balance lesson coverage.
     for (const [type, quota] of [['multiple', multiple], ['single', single]] as const) {
       for (let n = 0; n < quota; n++) {
-        const sceneKey = (q: Question) => q.id.replace(/-(action|evidence)$/, '-scene');
-        const rank = (q: Question) => Number(previous.has(q.id)) * 100 + (coverage.get(q.subChapter) ?? 0);
-        const available = pool.filter(q => q.type === type && !scenes.has(sceneKey(q)));
-        const pick = available.sort((a,b) => rank(a)-rank(b))[0];
+        const available = pool.filter(q => q.type === type && !scenes.has(sceneKey(q.id)));
+        const pick = available.sort((a,b) =>
+          (recent.get(sceneKey(a.id)) ?? 0) - (recent.get(sceneKey(b.id)) ?? 0) ||
+          (coverage.get(a.subChapter) ?? 0) - (coverage.get(b.subChapter) ?? 0)
+        )[0];
         if (!pick) throw new Error('本章可用题数不足');
         chosen.push(pick);
-        scenes.add(sceneKey(pick));
+        scenes.add(sceneKey(pick.id));
         coverage.set(pick.subChapter, (coverage.get(pick.subChapter) ?? 0) + 1);
       }
     }

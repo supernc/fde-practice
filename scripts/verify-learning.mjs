@@ -1,5 +1,6 @@
 // Pure regression checks use an isolated in-memory store; no browser/user data is read.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -21,7 +22,7 @@ globalThis.sessionStorage = new MemoryStorage();
 globalThis.window = new EventTarget();
 try {
   await build({
-    stdin: { contents: `export * from './src/services/date'; export * from './src/services/storage'; export * from './src/services/statsService'; export * from './src/services/studyService'; export * from './src/services/practiceSession'; export * from './src/data'; export * from './src/data/chapters'; export * from './src/data/exam'; export * from './src/services/examService';`, resolveDir: process.cwd() },
+    stdin: { contents: `export * from './src/services/date'; export * from './src/services/storage'; export * from './src/services/statsService'; export * from './src/services/studyService'; export * from './src/services/practiceSession'; export * from './src/data'; export * from './src/data/chapters'; export * from './src/data/exam'; export * from './src/services/examService'; export { getExamPool } from './src/services/questionService';`, resolveDir: process.cwd() },
     bundle: true, platform: 'node', format: 'esm', outfile: resolve(scratch, 'services.mjs'), logLevel: 'silent',
   });
   const s = await import(pathToFileURL(resolve(scratch, 'services.mjs')));
@@ -59,10 +60,10 @@ try {
     assert.equal(stats.chapterStats[first.chapter].uniqueAnswered, 1);
     assert.equal(stats.chapterStats[11].uniqueAnswered, 1);
   });
-  test('12 章 76 节与 600 道题均有有效映射和出处', () => {
+  test('12 章 76 节与全库题目均有有效映射和出处', () => {
     assert.equal(s.courseChapters.length, 12);
     assert.equal(s.totalLessons, 76);
-    assert.equal(all.length, 600);
+    assert.equal(all.length, 870);
     assert.equal(new Set(all.map(q => q.id)).size, all.length);
     assert.equal(new Set(all.map(q => q.stem)).size, all.length);
     for (const question of all) {
@@ -70,10 +71,50 @@ try {
       assert.ok(chapter.notes.some(n => n.id === question.subChapter));
       assert.equal(question.wikiUrl, chapter.url);
       assert.equal(question.options.length, 4);
+      assert.equal(new Set(question.options.map(o => o.text.trim())).size, 4);
       assert.ok(question.answer.every(a => question.options.some(o => o.label === a)));
       assert.equal(new Set(question.answer).size, question.answer.length);
       assert.ok(question.type === 'single' ? question.answer.length === 1 : question.answer.length >= 2);
       assert.ok(question.analysis);
+    }
+  });
+  test('兼容 30dce58 的 600 道题号、题序和答案位置', () => {
+    const keys = all.slice(0,600).map(q => q.id+':'+q.answer.join('')).join('\n');
+    assert.equal(createHash('sha256').update(keys).digest('hex'),
+      '3a3c4665f0e295edbd724ba4d586ba7b64a250b2c41724c43cf23cecf84c459e');
+  });
+  test('访谈三层包含隐性流程，旧的指标替代说法没有回流', () => {
+    const primary = s.getQuestionById('6-1');
+    assert.match(primary.options.find(o=>primary.answer.includes(o.label)).text,/隐性流程/);
+    assert.match(s.courseChapters[5].notes[0].body,/哪步出问题、谁在用、隐性流程/);
+    assert.doesNotMatch(JSON.stringify(all),/定位卡点、实际操作者和成功指标|从流程、使用者和成功指标挖三层|业务人能用一笔真实业务解释可量化的改进/);
+  });
+  test('专项题覆盖十章全部小节；模考候选单多选题量充足', () => {
+    const pool = s.getExamPool();
+    const added = pool.filter(q => q.tags.includes('考纲专项'));
+    assert.equal(pool.length,513);
+    assert.equal(new Set(pool.map(q => q.id.replace(/-(action|evidence)$/, '-scene'))).size,452);
+    assert.equal(pool.filter(q=>q.type==='multiple').length,163);
+    assert.equal(added.length,270);
+    for (const chapter of s.courseChapters.slice(0,10)) {
+      const questions = added.filter(q => q.chapter === chapter.id);
+      assert.equal(questions.length,27);
+      assert.equal(questions.filter(q => q.type === 'multiple').length,12);
+      for (const note of chapter.notes) assert.ok(questions.some(q => q.subChapter === note.id), note.id);
+    }
+  });
+  test('单选题避免用最长或最短选项猜答案', () => {
+    const pool = s.getExamPool().filter(q=>q.type==='single');
+    for (const tag of [null, '现场决策', '考点应用', '考纲专项']) {
+      const group = pool.filter(q=>!tag || q.tags.includes(tag));
+      for (const extreme of [Math.max, Math.min]) {
+        const hits = group.filter(q=>{
+          const lengths = q.options.map(o=>Array.from(o.text).length);
+          const target = extreme(...lengths);
+          return lengths.filter(l=>l===target).length===1 && q.answer.includes(q.options[lengths.indexOf(target)].label);
+        });
+        assert.ok(hits.length <= group.length * 0.4, `${tag ?? '模考'} ${extreme.name}: ${hits.length}/${group.length}`);
+      }
     }
   });
   test('FDE 模考题型、权重、总分和多选计分匹配', () => {
@@ -92,13 +133,16 @@ try {
     answers[multi.id] = multi.answer.slice(0, 1);
     assert.equal(s.calculateScore(exam, answers).score, 98);
   });
-  test('连续组卷保持配额，同卷场景不重复，综合组合题用于专项练习', () => {
+  test('连续 100 次组卷，任意连续四卷场景不重复且不混入综合辨析', () => {
+    const history = [];
     for (let i=0; i<100; i++) {
       const paper=s.generateExam();
       assert.equal(paper.length,60);
-      assert.equal(new Set(paper.map(q=>q.id.replace(/-(action|evidence)$/, '-scene'))).size,60);
+      history.push({questionIds:paper.map(q=>q.id),answers:{}});
+      const ids = history.slice(-4).flatMap(e=>e.questionIds);
+      assert.equal(new Set(ids.map(id=>id.replace(/-(action|evidence)$/, '-scene'))).size,ids.length);
       assert.ok(paper.every(q=>!q.tags.includes('综合辨析')));
-      s.setField('examHistory',[{questionIds:paper.map(q=>q.id),answers:{}}]);
+      s.setField('examHistory',history.slice(-3));
     }
     s.setField('examHistory',[]);
   });
