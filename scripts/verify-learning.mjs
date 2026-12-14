@@ -1,7 +1,7 @@
 // Pure regression checks use an isolated in-memory store; no browser/user data is read.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -22,12 +22,44 @@ globalThis.sessionStorage = new MemoryStorage();
 globalThis.window = new EventTarget();
 try {
   await build({
-    stdin: { contents: `export * from './src/services/date'; export * from './src/services/storage'; export * from './src/services/statsService'; export * from './src/services/studyService'; export * from './src/services/practiceSession'; export * from './src/data'; export * from './src/data/chapters'; export * from './src/data/exam'; export * from './src/services/examService'; export { getExamPool } from './src/services/questionService';`, resolveDir: process.cwd() },
+    stdin: { contents: `export * from './src/services/date'; export * from './src/services/storage'; export * from './src/services/statsService'; export * from './src/services/studyService'; export * from './src/services/practiceSession'; export * from './src/data'; export * from './src/data/chapters'; export * from './src/data/exam'; export * from './src/services/examService'; export { getExamPool, getQuestionsByIds, getRandomQuestionsFromIds } from './src/services/questionService';`, resolveDir: process.cwd() },
     bundle: true, platform: 'node', format: 'esm', outfile: resolve(scratch, 'services.mjs'), logLevel: 'silent',
   });
   const s = await import(pathToFileURL(resolve(scratch, 'services.mjs')));
   const all = s.getAllQuestions();
+  const archive = JSON.parse(await readFile('src/data/archive-v2.json', 'utf8'));
   const first = all[0];
+  await build({
+    stdin: {
+      contents: `
+        import { renderToStaticMarkup } from 'react-dom/server';
+        import { StaticRouter } from 'react-router-dom/server';
+        import QuestionCard from './src/components/question/QuestionCard';
+        export const render = (question, showResult, referenceOnly=false) => renderToStaticMarkup(
+          <StaticRouter location="/practice">
+            <QuestionCard question={question} index={0} total={1} userAnswer={referenceOnly ? question.answer : []}
+              onAnswer={()=>{}} showResult={showResult} referenceOnly={referenceOnly} />
+          </StaticRouter>
+        );`,
+      loader: 'jsx', resolveDir: process.cwd(),
+    },
+    jsx: 'automatic', bundle: true, platform: 'node', format: 'cjs',
+    outfile: resolve(scratch, 'card.cjs'), logLevel: 'silent',
+  });
+  const { render } = (await import(pathToFileURL(resolve(scratch, 'card.cjs')))).default;
+  test('提交前不泄露答案，提交后逐项说明并定位到第 1.2 节', () => {
+    const before = render(first, false);
+    const after = render(first, true);
+    assert.ok(before.includes(first.stem) && !before.includes('正确答案'));
+    for (const option of first.options) {
+      assert.ok(!before.includes(option.reason));
+      assert.ok(after.includes(option.reason));
+    }
+    assert.ok(after.includes(first.analysis) && after.includes('第 1.2 节'));
+    assert.ok(after.includes('/learn?chapter=1&amp;lesson=1.2'));
+    const old = render(archive[0], true, true);
+    assert.ok(old.includes('答案回顾') && !old.includes('回答正确'));
+  });
   const now = new Date('2026-11-09T01:00:00+08:00');
   const record = (daysAgo, correct = true) => {
     const date = new Date(now); date.setDate(date.getDate() - daysAgo);
@@ -63,7 +95,10 @@ try {
   test('12 章 76 节与全库题目均有有效映射和出处', () => {
     assert.equal(s.courseChapters.length, 12);
     assert.equal(s.totalLessons, 76);
-    assert.equal(all.length, 870);
+    assert.equal(all.length, 353);
+    for (const chapter of s.courseChapters) {
+      for (const note of chapter.notes) assert.ok(all.some(q=>q.subChapter === note.id), note.id);
+    }
     assert.equal(new Set(all.map(q => q.id)).size, all.length);
     assert.equal(new Set(all.map(q => q.stem)).size, all.length);
     for (const question of all) {
@@ -78,23 +113,50 @@ try {
       assert.ok(question.analysis);
     }
   });
-  test('兼容 30dce58 的 600 道题号、题序和答案位置', () => {
-    const keys = all.slice(0,600).map(q => q.id+':'+q.answer.join('')).join('\n');
+  test('每题有独立题干、解题思路和四条逐项说明，不再组合多个场景', () => {
+    for (const q of all) {
+      assert.doesNotMatch(q.stem, /综合复盘（|以下四个独立场景|哪项是最直接的核验依据|此时最合适的做法是哪一项/, q.id);
+      assert.ok(q.options.every(o => o.reason?.trim() && o.reason !== o.text), q.id);
+      assert.equal(new Set(q.options.map(o => o.reason)).size, 4, q.id);
+    }
+    assert.equal(first.id, '1-1');
+    assert.match(first.stem, /汽车制造企业.*传统项目交付/);
+    assert.match(first.options[2].text, /其他工厂/);
+  });
+  test('现役与历史存档合计保留 v2 的全部题号、小节和答案位置', () => {
+    assert.equal(archive.length, 517);
+    const keys = [...all,...archive].map(q => q.id+':'+q.subChapter+':'+q.answer.join('')).sort().join('\n');
     assert.equal(createHash('sha256').update(keys).digest('hex'),
-      '3a3c4665f0e295edbd724ba4d586ba7b64a250b2c41724c43cf23cecf84c459e');
+      'fe90160a67cb07f5622adc4236333437239db94a76c1d3f2a409275125ff7672');
+  });
+  test('旧题收藏、错题和备注可备份，停用题不进入练习或当前章节进度', () => {
+    const oldId = archive.find(q => q.tags.includes('综合辨析')).id;
+    const saved = s.exportData();
+    s.setField('favorites', [oldId,first.id]);
+    s.setField('wrongQuestions', [oldId]);
+    s.saveNote(oldId,'保留的笔记');
+    const backup = s.exportData();
+    s.clearAllData();
+    assert.ok(s.importData(backup).success);
+    assert.ok(s.getFavorites().has(oldId) && s.getWrongQuestions().has(oldId));
+    assert.equal(s.getNote(oldId),'保留的笔记');
+    assert.deepEqual(s.getQuestionsByIds([...s.getWrongQuestions()]), []);
+    assert.deepEqual(s.getRandomQuestionsFromIds([...s.getFavorites()], 2), [first]);
+    assert.equal(s.buildStudyQueue([{...record(2),questionId:oldId}], now).covered,0);
+    s.clearAllData();
+    assert.ok(s.importData(saved).success);
   });
   test('访谈三层包含隐性流程，旧的指标替代说法没有回流', () => {
     const primary = s.getQuestionById('6-1');
-    assert.match(primary.options.find(o=>primary.answer.includes(o.label)).text,/隐性流程/);
+    assert.match([primary.options.find(o=>primary.answer.includes(o.label)).text,primary.analysis].join(''), /隐性流程|流程图|流程外|制度外|实际.*做法/);
     assert.match(s.courseChapters[5].notes[0].body,/哪步出问题、谁在用、隐性流程/);
     assert.doesNotMatch(JSON.stringify(all),/定位卡点、实际操作者和成功指标|从流程、使用者和成功指标挖三层|业务人能用一笔真实业务解释可量化的改进/);
   });
   test('专项题覆盖十章全部小节；模考候选单多选题量充足', () => {
     const pool = s.getExamPool();
     const added = pool.filter(q => q.tags.includes('考纲专项'));
-    assert.equal(pool.length,513);
-    assert.equal(new Set(pool.map(q => q.id.replace(/-(action|evidence)$/, '-scene'))).size,452);
-    assert.equal(pool.filter(q=>q.type==='multiple').length,163);
+    assert.equal(pool.length,330);
+    assert.equal(pool.filter(q=>q.type==='multiple').length,140);
     assert.equal(added.length,270);
     for (const chapter of s.courseChapters.slice(0,10)) {
       const questions = added.filter(q => q.chapter === chapter.id);
@@ -105,7 +167,7 @@ try {
   });
   test('单选题避免用最长或最短选项猜答案', () => {
     const pool = s.getExamPool().filter(q=>q.type==='single');
-    for (const tag of [null, '现场决策', '考点应用', '考纲专项']) {
+    for (const tag of [null, '基础练习', '考纲专项']) {
       const group = pool.filter(q=>!tag || q.tags.includes(tag));
       for (const extreme of [Math.max, Math.min]) {
         const hits = group.filter(q=>{
@@ -133,15 +195,15 @@ try {
     answers[multi.id] = multi.answer.slice(0, 1);
     assert.equal(s.calculateScore(exam, answers).score, 98);
   });
-  test('连续 100 次组卷，任意连续四卷场景不重复且不混入综合辨析', () => {
+  test('连续 100 次组卷，任意连续四卷题号不重复且不混入停用题', () => {
     const history = [];
     for (let i=0; i<100; i++) {
       const paper=s.generateExam();
       assert.equal(paper.length,60);
       history.push({questionIds:paper.map(q=>q.id),answers:{}});
       const ids = history.slice(-4).flatMap(e=>e.questionIds);
-      assert.equal(new Set(ids.map(id=>id.replace(/-(action|evidence)$/, '-scene'))).size,ids.length);
-      assert.ok(paper.every(q=>!q.tags.includes('综合辨析')));
+      assert.equal(new Set(ids).size,ids.length);
+      assert.ok(paper.every(q=>all.includes(q) && !q.tags.includes('综合辨析')));
       s.setField('examHistory',history.slice(-3));
     }
     s.setField('examHistory',[]);

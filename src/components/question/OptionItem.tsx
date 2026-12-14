@@ -58,11 +58,11 @@ export default function OptionItem({
 
       {/* Text */}
       <span className={twMerge(
-        'text-sm leading-relaxed pt-0.5 flex-1',
+        'text-[15px] leading-6 pt-0.5 flex-1',
         state === 'correct' ? 'text-success' :
         state === 'wrong' ? 'text-danger' :
         state === 'missed' ? 'text-warning' :
-        selected ? 'text-text-primary' : 'text-text-secondary group-hover:text-text-primary'
+        'text-text-primary'
       )}>
         {text}
       </span>

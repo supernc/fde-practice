@@ -85,37 +85,33 @@ export function getRandomQuestionsFromIds(
 }
 
 export function getExamPool(): Question[] {
-  return getAllQuestions().filter(q => q.chapter <= EXAM_DISTRIBUTION.length && !q.tags.includes('综合辨析'));
+  return getAllQuestions().filter(q => q.chapter <= EXAM_DISTRIBUTION.length);
 }
 
-const sceneKey = (id: string) => id.replace(/-(action|evidence)$/, '-scene');
-
-// 按考试大纲比例抽题；候选不足时优先复用更早的场景。
+// 每道题独立成题。候选不足时，先复用更早试卷中的题。
 export function getExamQuestions(): Question[] {
   const all = getExamPool();
   const recent = new Map<string, number>();
   getExamHistory().slice(-3).forEach((exam, index) => {
     const ids = Array.isArray(exam.questionIds) ? exam.questionIds : Object.keys(exam.answers);
     for (const id of ids) {
-      if (typeof id === 'string') recent.set(sceneKey(id), index + 1);
+      if (typeof id === 'string') recent.set(id, index + 1);
     }
   });
   const examQuestions = EXAM_DISTRIBUTION.flatMap(([single, multiple], index) => {
     const pool = shuffleArray(all.filter(q => q.chapter === index + 1));
     const chosen: Question[] = [];
     const coverage = new Map<string, number>();
-    const scenes = new Set<string>();
     // Select the scarcer multiple-choice items first, then balance lesson coverage.
     for (const [type, quota] of [['multiple', multiple], ['single', single]] as const) {
       for (let n = 0; n < quota; n++) {
-        const available = pool.filter(q => q.type === type && !scenes.has(sceneKey(q.id)));
+        const available = pool.filter(q => q.type === type && !chosen.includes(q));
         const pick = available.sort((a,b) =>
-          (recent.get(sceneKey(a.id)) ?? 0) - (recent.get(sceneKey(b.id)) ?? 0) ||
+          (recent.get(a.id) ?? 0) - (recent.get(b.id) ?? 0) ||
           (coverage.get(a.subChapter) ?? 0) - (coverage.get(b.subChapter) ?? 0)
         )[0];
         if (!pick) throw new Error('本章可用题数不足');
         chosen.push(pick);
-        scenes.add(sceneKey(pick.id));
         coverage.set(pick.subChapter, (coverage.get(pick.subChapter) ?? 0) + 1);
       }
     }

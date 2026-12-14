@@ -1,10 +1,13 @@
 import { ExternalLink, CheckCircle, XCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import Badge from '../common/Badge';
 
 interface AnalysisPanelProps {
   correctAnswer: string[];
   userAnswer: string[];
   isCorrect: boolean;
+  referenceOnly: boolean;
+  subChapter: string;
   analysis: string;
   tags: string[];
   wikiUrl?: string;
@@ -14,6 +17,8 @@ export default function AnalysisPanel({
   correctAnswer,
   userAnswer,
   isCorrect,
+  referenceOnly,
+  subChapter,
   analysis,
   tags,
   wikiUrl,
@@ -32,11 +37,11 @@ export default function AnalysisPanel({
           <XCircle size={16} className="text-danger" />
         )}
         <span className={`text-sm font-medium ${isCorrect ? 'text-success' : 'text-danger'}`}>
-          {isCorrect ? '回答正确' : '回答错误'}
+          {referenceOnly ? '答案回顾' : isCorrect ? '回答正确' : '回答错误'}
         </span>
         <span className="text-xs text-text-secondary ml-auto">
           正确答案：<span className="text-text-primary font-medium">{correctAnswer.join(', ')}</span>
-          {!isCorrect && (
+          {!isCorrect && !referenceOnly && (
             <>
               {'　'}你的答案：<span className="text-danger font-medium">{userAnswer.length > 0 ? userAnswer.join(', ') : '未作答'}</span>
             </>
@@ -47,14 +52,17 @@ export default function AnalysisPanel({
       {/* Analysis content */}
       <div className="px-4 py-4 space-y-3">
         <div>
-          <h4 className="text-xs font-semibold text-text-secondary mb-2 uppercase tracking-wider">解析</h4>
+          <h4 className="text-sm font-semibold text-text-secondary mb-2">解题思路</h4>
           <p className="text-sm text-text-primary leading-relaxed whitespace-pre-line">{analysis}</p>
         </div>
 
         {/* Tags */}
         {tags.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
-            {tags.map((tag) => (
+            <Link className="text-sm text-primary-light hover:underline" target="_blank" rel="noreferrer" to={`/learn?chapter=${subChapter.split('.')[0]}&lesson=${subChapter}`}>
+              考点：第 {subChapter} 节 · {tags[0]}
+            </Link>
+            {tags.slice(1).map((tag) => (
               <Badge key={tag} variant="primary" size="sm">
                 {tag}
               </Badge>

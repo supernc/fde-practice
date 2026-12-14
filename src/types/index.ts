@@ -2,6 +2,7 @@
 export interface Option {
   label: string;  // A, B, C, D
   text: string;   // 选项内容
+  reason?: string; // 旧版存档和未交卷试卷没有逐项说明
 }
 
 // 题目结构

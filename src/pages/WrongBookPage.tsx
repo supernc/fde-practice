@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { getWrongQuestions, getFavorites, removeWrongQuestion, toggleFavorite, restoreWrongQuestionsFromHistory, getAnswerRecords } from '../services/storage';
+import { getWrongQuestions, getFavorites, getNotes, removeWrongQuestion, toggleFavorite, restoreWrongQuestionsFromHistory, getAnswerRecords } from '../services/storage';
 import { getQuestionsByIds } from '../services/questionService';
 import { chapters } from '../data/chapters';
+import archiveIds from '../data/archive-ids.json';
 import useStats from '../hooks/useStats';
 import QuestionCard from '../components/question/QuestionCard';
 import Badge from '../components/common/Badge';
 import { RotateCcw, Trash2, BookOpen, Star, Play, ChevronDown } from 'lucide-react';
+
+const ArchivedQuestions = lazy(() => import('../components/question/ArchivedQuestions'));
 
 export default function WrongBookPage() {
   useStats(); // React to new answers, explicit removals, imports and other browser tabs.
@@ -15,11 +18,15 @@ export default function WrongBookPage() {
   const tab = params.get('tab') === 'favorites' ? 'favorites' : 'wrong';
   const [filterChapter, setFilterChapter] = useState<number | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [showArchive, setShowArchive] = useState(false);
   const [message, setMessage] = useState('');
   const wrongIds = [...getWrongQuestions()];
   const favIds = [...getFavorites()];
-  const ids = tab === 'wrong' ? wrongIds : favIds;
-  const allQuestions = getQuestionsByIds(ids);
+  const activeWrong = getQuestionsByIds(wrongIds);
+  const activeFav = getQuestionsByIds(favIds);
+  const allQuestions = tab === 'wrong' ? activeWrong : activeFav;
+  const saved = new Set([...wrongIds, ...favIds, ...Object.keys(getNotes())]);
+  const savedIds = archiveIds.filter(id => saved.has(id));
   const questions = allQuestions.filter(q => !filterChapter || q.chapter === filterChapter);
   const records = getAnswerRecords();
   const historyCanRestore = records.some(r => !r.isCorrect && !wrongIds.includes(r.questionId));
@@ -34,8 +41,8 @@ export default function WrongBookPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           {([
-            { value: 'wrong', label: '错题本', count: wrongIds.length, icon: BookOpen },
-            { value: 'favorites', label: '收藏夹', count: favIds.length, icon: Star },
+            { value: 'wrong', label: '错题本', count: activeWrong.length, icon: BookOpen },
+            { value: 'favorites', label: '收藏夹', count: activeFav.length, icon: Star },
           ] as const).map(({ value, label, count, icon: Icon }) => <button key={value} onClick={() => { setParams(value === 'favorites' ? {tab: value} : {}); setMessage(''); }}
             aria-pressed={tab === value} className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm border ${tab === value ? 'bg-primary/15 text-primary-light border-primary/30' : 'bg-bg-card text-text-secondary border-white/10'}`}>
             <Icon size={16} />{label}<span className="text-xs">{count}</span>
@@ -47,6 +54,18 @@ export default function WrongBookPage() {
         </button>
       </div>
       <p className="text-xs text-text-secondary leading-relaxed">{tab === 'wrong' ? '错题持续累积，刷新或答对后都会保留。掌握后点击“移除”，由你决定何时移出错题集。' : '收藏的重点题目会一直保留，可在题目中点击星标取消。'}</p>
+      {savedIds.length > 0 && (
+        <section className="rounded-xl bg-bg-card/60 p-4">
+          <button type="button" aria-expanded={showArchive} onClick={() => setShowArchive(!showArchive)}
+            className="text-sm text-primary-light">
+            {showArchive ? '收起' : '查看'}旧版存档 · {savedIds.length} 题
+          </button>
+          <p className="mt-1 text-xs text-text-secondary">已停用的错题、收藏和带备注的题目保留在这里，不再抽取练习。</p>
+          {showArchive && <Suspense fallback={<p>正在载入旧题…</p>}>
+            <ArchivedQuestions ids={savedIds} onRemoveWrong={removeWrong} />
+          </Suspense>}
+        </section>
+      )}
       {tab === 'wrong' && historyCanRestore && <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-bg-card/60 border border-white/5 p-4">
         <p className="text-xs text-text-secondary leading-relaxed flex-1">如果以前的错题被自动移除了，可以从保留的答题记录中补回。也会补回你曾手动移除的历史错题。</p>
         <button onClick={() => setMessage(`已从答题记录中补回 ${restoreWrongQuestionsFromHistory()} 道错题。`)} className="inline-flex gap-1.5 items-center text-xs text-primary-light"><RotateCcw size={14} />补回历史错题</button>
@@ -73,7 +92,7 @@ export default function WrongBookPage() {
             </button>
             {tab === 'wrong' && <button onClick={() => removeWrong(q.id)} aria-label={`移除错题：${q.stem}`} className="flex items-center gap-1 text-xs text-text-secondary hover:text-danger rounded-lg px-2 py-2 hover:bg-danger/10 shrink-0"><Trash2 size={14} />移除</button>}
           </div>
-          {expandedId === q.id && <div className="mt-2 animate-slide-up"><QuestionCard question={q} index={i} total={questions.length} userAnswer={q.answer} onAnswer={() => {}} showResult
+          {expandedId === q.id && <div className="mt-2 animate-slide-up"><QuestionCard question={q} index={i} total={questions.length} userAnswer={q.answer} onAnswer={() => {}} showResult referenceOnly
             isFavorited={getFavorites().has(q.id)} onToggleFavorite={toggleFavorite} /></div>}
         </div>)}
       </div>}

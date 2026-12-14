@@ -14,6 +14,7 @@ interface QuestionCardProps {
   userAnswer: string[];
   onAnswer: (questionId: string, answer: string[]) => void;
   showResult?: boolean;
+  referenceOnly?: boolean;
   isFavorited?: boolean;
   onToggleFavorite?: (questionId: string) => void;
   mode?: 'exam' | 'practice';
@@ -26,6 +27,7 @@ export default function QuestionCard({
   userAnswer,
   onAnswer,
   showResult = false,
+  referenceOnly = false,
   isFavorited = false,
   onToggleFavorite,
   mode = 'practice',
@@ -103,23 +105,32 @@ export default function QuestionCard({
       </div>
 
       {/* Stem */}
-      <p className="text-[15px] text-text-primary leading-relaxed mb-5 font-medium">
+      <p className="text-base text-text-primary leading-7 mb-5 font-medium">
         {question.stem}
       </p>
 
       {/* Options */}
       <div className="space-y-2.5">
         {question.options.map((opt) => (
-          <OptionItem
-            key={opt.label}
-            label={opt.label}
-            text={opt.text}
-            selected={userAnswer.includes(opt.label)}
-            state={getOptionState(opt.label)}
-            disabled={showResult}
-            isMultiple={isMultiple}
-            onClick={() => handleOptionClick(opt.label)}
-          />
+          <div key={opt.label}>
+            <OptionItem
+              label={opt.label}
+              text={opt.text}
+              selected={userAnswer.includes(opt.label)}
+              state={getOptionState(opt.label)}
+              disabled={showResult}
+              isMultiple={isMultiple}
+              onClick={() => handleOptionClick(opt.label)}
+            />
+            {showResult && opt.reason && (
+              <p className="mt-1.5 mb-4 px-2 sm:px-4 text-sm leading-6 text-text-primary">
+                <span className={question.answer.includes(opt.label) ? 'text-success' : 'text-text-secondary'}>
+                  {question.answer.includes(opt.label) ? '应选' : '不选'} {opt.label}：
+                </span>
+                {opt.reason}
+              </p>
+            )}
+          </div>
         ))}
       </div>
 
@@ -129,6 +140,8 @@ export default function QuestionCard({
           correctAnswer={question.answer}
           userAnswer={userAnswer}
           isCorrect={isCorrect}
+          referenceOnly={referenceOnly}
+          subChapter={question.subChapter}
           analysis={question.analysis}
           tags={question.tags}
           wikiUrl={question.wikiUrl}
