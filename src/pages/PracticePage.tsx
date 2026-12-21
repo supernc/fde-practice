@@ -8,7 +8,10 @@ import Button from '../components/common/Button';
 import ProgressBar from '../components/common/ProgressBar';
 import { ChevronLeft, ChevronRight, CheckCircle, ChevronDown, ChevronUp } from 'lucide-react';
 
-const focusQuestions = getAllQuestions().filter(q => q.tags.includes('考纲专项'));
+const practiceSets = [
+  { key: 'drill', title: '辨析专练' },
+  { key: 'guide', title: '考纲专项' },
+].map(set => ({ ...set, questions: getAllQuestions().filter(q => q.tags.includes(set.title)) }));
 
 export default function PracticePage() {
   const practice = usePractice('practice');
@@ -17,14 +20,15 @@ export default function PracticePage() {
   const [expandedChapters, setExpandedChapters] = useState<Set<number>>(new Set());
   const [params] = useSearchParams();
   const setQuestions = practice.setQuestions;
-  const selectFocus = useCallback(() => {
+  const selectFocus = useCallback((set: typeof practiceSets[number]) => {
     setSelectedChapter(null);
     setSelectedSub(null);
     setExpandedChapters(new Set());
-    setQuestions(focusQuestions);
+    setQuestions(set.questions);
   }, [setQuestions]);
   useEffect(() => {
-    if (params.get('set') === 'guide') return selectFocus();
+    const set = practiceSets.find(item => item.key === params.get('set'));
+    if (set) return selectFocus(set);
     const chapter = chapters.find(ch => ch.id === Number(params.get('chapter')));
     if (!chapter) return;
     const sub = params.get('sub');
@@ -75,13 +79,16 @@ export default function PracticePage() {
       <div className="w-full lg:w-64 flex-shrink-0">
         <div className="card-glow rounded-xl bg-bg-secondary p-4 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
           <h3 className="text-sm font-semibold text-text-primary mb-4">章节选择</h3>
-          <button
-            onClick={selectFocus}
-            aria-pressed={practice.questions === focusQuestions}
-            className="mb-2 w-full rounded-lg bg-primary/10 px-3 py-2 text-left text-sm text-primary-light hover:bg-primary/20 aria-pressed:font-bold"
-          >
-            考纲专项 · {focusQuestions.length} 题
-          </button>
+          {practiceSets.map(set => (
+            <button
+              key={set.key}
+              onClick={() => selectFocus(set)}
+              aria-pressed={practice.questions === set.questions}
+              className="mb-2 w-full rounded-lg bg-primary/10 px-3 py-2 text-left text-sm text-primary-light hover:bg-primary/20 aria-pressed:font-bold"
+            >
+              {set.title} · {set.questions.length} 题
+            </button>
+          ))}
           <div className="space-y-1">
             {chapters.map(ch => (
               <div key={ch.id}>

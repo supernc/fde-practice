@@ -35,6 +35,9 @@ export default function QuestionCard({
   const isMultiple = question.type === 'multiple';
   const isCorrect = showResult && isAnswerCorrect(userAnswer, question.answer, question.type);
   const [noteText, setNoteText] = useState(() => getNote(question.id));
+  // Keep questions inside quoted customer speech with the scenario.
+  const parts = question.stem.match(/^(.+(?:[。！？]”|。))([^。！？]+？)$/u);
+  const prompt = parts?.[2] ?? question.stem;
 
   useEffect(() => {
     setNoteText(getNote(question.id));
@@ -71,6 +74,20 @@ export default function QuestionCard({
     return 'default';
   }
 
+  function optionFeedback(label: string) {
+    if (isMultiple && !referenceOnly && userAnswer.length > 0) {
+      const state = getOptionState(label);
+      if (state === 'missed') return <span className="text-warning">漏选 {label}：</span>;
+      if (state === 'wrong') return <span className="text-danger">错选 {label}：</span>;
+    }
+    const expected = question.answer.includes(label);
+    return (
+      <span className={expected ? 'text-success' : 'text-text-secondary'}>
+        {expected ? '应选' : '不选'} {label}：
+      </span>
+    );
+  }
+
   return (
     <div className="card-glow rounded-2xl bg-bg-secondary p-4 sm:p-6">
       {/* Header */}
@@ -84,7 +101,7 @@ export default function QuestionCard({
             {isMultiple ? '多选' : '单选'}
           </Badge>
           {isMultiple && !showResult && (
-            <span className="text-[10px] text-text-muted">（可选多项）</span>
+            <span className="text-xs text-text-secondary">错选、漏选均不得分</span>
           )}
         </div>
 
@@ -105,9 +122,23 @@ export default function QuestionCard({
       </div>
 
       {/* Stem */}
-      <p className="text-base text-text-primary leading-7 mb-5 font-medium">
-        {question.stem}
-      </p>
+      <div className="mb-5 space-y-2 text-text-primary">
+        {parts && <p className="text-base leading-7">{parts[1]}</p>}
+        <p className="text-[17px] font-semibold leading-7">{prompt}</p>
+      </div>
+
+      {showResult && (
+        <AnalysisPanel
+          correctAnswer={question.answer}
+          userAnswer={userAnswer}
+          isCorrect={isCorrect}
+          referenceOnly={referenceOnly}
+          subChapter={question.subChapter}
+          analysis={question.analysis}
+          tags={question.tags}
+          wikiUrl={question.wikiUrl}
+        />
+      )}
 
       {/* Options */}
       <div className="space-y-2.5">
@@ -124,29 +155,13 @@ export default function QuestionCard({
             />
             {showResult && opt.reason && (
               <p className="mt-1.5 mb-4 px-2 sm:px-4 text-sm leading-6 text-text-primary">
-                <span className={question.answer.includes(opt.label) ? 'text-success' : 'text-text-secondary'}>
-                  {question.answer.includes(opt.label) ? '应选' : '不选'} {opt.label}：
-                </span>
+                {optionFeedback(opt.label)}
                 {opt.reason}
               </p>
             )}
           </div>
         ))}
       </div>
-
-      {/* Analysis (shown after submit in practice mode) */}
-      {showResult && (
-        <AnalysisPanel
-          correctAnswer={question.answer}
-          userAnswer={userAnswer}
-          isCorrect={isCorrect}
-          referenceOnly={referenceOnly}
-          subChapter={question.subChapter}
-          analysis={question.analysis}
-          tags={question.tags}
-          wikiUrl={question.wikiUrl}
-        />
-      )}
 
       {/* Note section */}
       <div className="mt-4 rounded-xl bg-bg-card/50 border border-white/5 p-4">

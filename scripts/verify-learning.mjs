@@ -35,9 +35,9 @@ try {
         import { renderToStaticMarkup } from 'react-dom/server';
         import { StaticRouter } from 'react-router-dom/server';
         import QuestionCard from './src/components/question/QuestionCard';
-        export const render = (question, showResult, referenceOnly=false) => renderToStaticMarkup(
+        export const render = (question, showResult, referenceOnly=false, answer=[]) => renderToStaticMarkup(
           <StaticRouter location="/practice">
-            <QuestionCard question={question} index={0} total={1} userAnswer={referenceOnly ? question.answer : []}
+            <QuestionCard question={question} index={0} total={1} userAnswer={referenceOnly ? question.answer : answer}
               onAnswer={()=>{}} showResult={showResult} referenceOnly={referenceOnly} />
           </StaticRouter>
         );`,
@@ -50,7 +50,7 @@ try {
   test('提交前不泄露答案，提交后逐项说明并定位到第 1.2 节', () => {
     const before = render(first, false);
     const after = render(first, true);
-    assert.ok(before.includes(first.stem) && !before.includes('正确答案'));
+    assert.ok(before.replace(/<[^>]+>/g, '').includes(first.stem) && !before.includes('正确答案'));
     for (const option of first.options) {
       assert.ok(!before.includes(option.reason));
       assert.ok(after.includes(option.reason));
@@ -59,6 +59,18 @@ try {
     assert.ok(after.includes('/learn?chapter=1&amp;lesson=1.2'));
     const old = render(archive[0], true, true);
     assert.ok(old.includes('答案回顾') && !old.includes('回答正确'));
+  });
+  test('多选提交前仅提示规则，复盘区分错选与漏选，未作答不标错选', () => {
+    const q = all.find(item => item.type === 'multiple');
+    const wrong = q.options.find(o => !q.answer.includes(o.label)).label;
+    const answer = [q.answer[0], wrong];
+    const before = render(q, false, false, answer);
+    assert.ok(before.includes('错选、漏选均不得分'));
+    assert.ok(!before.includes(`错选 ${wrong}：`));
+    const after = render(q, true, false, answer);
+    assert.ok(after.includes(`错选 ${wrong}：`) && after.includes(`应选 ${q.answer[0]}：`));
+    for (const missed of q.answer.slice(1)) assert.ok(after.includes(`漏选 ${missed}：`));
+    assert.doesNotMatch(render(q, true), /错选|漏选/);
   });
   const now = new Date('2026-11-09T01:00:00+08:00');
   const record = (daysAgo, correct = true) => {
@@ -113,7 +125,7 @@ try {
       assert.ok(question.analysis);
     }
   });
-  test('每题有独立题干、解题思路和四条逐项说明，不再组合多个场景', () => {
+  test('每题有独立题干、关键区别和四条逐项说明，不再组合多个场景', () => {
     for (const q of all) {
       assert.doesNotMatch(q.stem, /综合复盘（|以下四个独立场景|哪项是最直接的核验依据|此时最合适的做法是哪一项/, q.id);
       assert.ok(q.options.every(o => o.reason?.trim() && o.reason !== o.text), q.id);
@@ -122,6 +134,23 @@ try {
     assert.equal(first.id, '1-1');
     assert.match(first.stem, /汽车制造企业.*传统项目交付/);
     assert.match(first.options[2].text, /其他工厂/);
+  });
+  test('全库场景和提问分行，提交后先看关键区别，再看各选项理由', () => {
+    for (const q of all) {
+      const before = render(q, false);
+      const after = render(q, true);
+      const prompt = before.match(/<p [^>]*>([^<]*)<\/p><p [^>]*>([^<]*？)<\/p>/u);
+      assert.ok(prompt, q.id);
+      assert.equal(prompt[1] + prompt[2], q.stem, q.id);
+      if (q.type === 'multiple') assert.match(prompt[2], /哪些/, q.id);
+      assert.doesNotMatch(prompt[2], /分别支持|至少一项|两方面中的/, q.id);
+      assert.ok(!before.includes('关键区别') && !before.includes(q.analysis), q.id);
+      assert.ok(after.includes('关键区别') && after.includes(q.analysis), q.id);
+      for (const option of q.options) {
+        assert.ok(!before.includes(option.reason), q.id);
+        assert.ok(after.indexOf(q.analysis) < after.indexOf(option.reason), q.id);
+      }
+    }
   });
   test('现役与历史存档合计保留 v2 的全部题号、小节和答案位置', () => {
     assert.equal(archive.length, 517);
@@ -165,9 +194,25 @@ try {
       for (const note of chapter.notes) assert.ok(questions.some(q => q.subChapter === note.id), note.id);
     }
   });
+  test('辨析专练沿用考纲专项题，十章单多选分布与模考一致，提交后才显示问法', () => {
+    const drill = all.filter(q => q.tags.includes('辨析专练'));
+    assert.equal(drill.length, s.EXAM_QUESTION_COUNT);
+    for (const [index, [single, multiple]] of s.EXAM_DISTRIBUTION.entries()) {
+      const group = drill.filter(q => q.chapter === index + 1);
+      assert.equal(group.filter(q => q.type === 'single').length, single);
+      assert.equal(group.filter(q => q.type === 'multiple').length, multiple);
+      assert.ok(group.some(q => q.tags.includes('反向辨析')), `第 ${index+1} 章缺反向辨析`);
+    }
+    for (const q of drill) {
+      assert.ok(q.tags.includes('考纲专项'), q.id);
+      const style = q.tags.at(-1);
+      assert.ok(!render(q, false).includes(style), q.id);
+      assert.ok(render(q, true).includes(style), q.id);
+    }
+  });
   test('单选题避免用最长或最短选项猜答案', () => {
     const pool = s.getExamPool().filter(q=>q.type==='single');
-    for (const tag of [null, '基础练习', '考纲专项']) {
+    for (const tag of [null, '基础练习', '考纲专项', '辨析专练']) {
       const group = pool.filter(q=>!tag || q.tags.includes(tag));
       for (const extreme of [Math.max, Math.min]) {
         const hits = group.filter(q=>{
@@ -193,6 +238,11 @@ try {
     assert.equal(s.calculateScore(exam, answers).score, 100);
     const multi = exam.find(q => q.type === 'multiple');
     answers[multi.id] = multi.answer.slice(0, 1);
+    assert.equal(s.calculateScore(exam, answers).score, 98);
+    const wrong = multi.options.find(o => !multi.answer.includes(o.label)).label;
+    answers[multi.id] = [...multi.answer.slice(1), wrong];
+    assert.equal(s.calculateScore(exam, answers).score, 98);
+    answers[multi.id] = [...multi.answer, wrong];
     assert.equal(s.calculateScore(exam, answers).score, 98);
   });
   test('连续 100 次组卷，任意连续四卷题号不重复且不混入停用题', () => {

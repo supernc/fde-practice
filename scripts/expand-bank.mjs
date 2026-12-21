@@ -6,6 +6,7 @@ const course = JSON.parse(read('src/data/course.json'));
 const { version } = JSON.parse(read('package.json'));
 const labels = 'ABCD';
 const number = n => String(n).padStart(2, '0');
+const drillStyles = new Set(['流程排序', '数值判断', '证据辨析', '概念辨析', '反向辨析', '场景决策', '条件判断']);
 
 // One authored row = one practice question. Preserve option slots for historical answers.
 const bank = course.chapters.flatMap(chapter => {
@@ -13,8 +14,10 @@ const bank = course.chapters.flatMap(chapter => {
   return read(file).trim().split(/\r?\n/).map((row, index) => {
     const where = `${file}:${index + 1}`;
     const fields = row.split('|').map(s => s.trim());
-    assert.ok(fields.length === 13 && fields.every(Boolean), where);
+    assert.ok((fields.length === 13 || fields.length === 14) && fields.every(Boolean), where);
     const [id, subChapter, key, stem] = fields;
+    const style = fields[13];
+    if (style) assert.ok(drillStyles.has(style), `${where}: 未知问法 ${style}`);
     const note = chapter.notes.find(n => n.id === subChapter);
     assert.ok(note, `${where}: 未找到小节 ${subChapter}`);
     assert.ok(/^[ABCD]{1,3}$/.test(key) && [...new Set(key)].sort().join('') === key, where);
@@ -26,7 +29,7 @@ const bank = course.chapters.flatMap(chapter => {
     const category = id.startsWith('v2-') ? '考纲专项' : id.startsWith('case-') ? '案例练习' : '基础练习';
     return {
       id, stem, options, answer: [...key], type: key.length === 1 ? 'single' : 'multiple',
-      chapter: chapter.id, subChapter, tags: [note.title, category],
+      chapter: chapter.id, subChapter, tags: [note.title, category, ...(style ? ['辨析专练', style] : [])],
       analysis: fields[8], wikiUrl: chapter.url, difficulty: category === '基础练习' && key.length === 1 ? 1 : 2,
     };
   });
@@ -60,13 +63,17 @@ const notes = [
     ...c.notes.flatMap(n => [`### ${n.id} ${n.title}`, n.body])
   ]),
   '## 原创练习题与解析',
-  `共 ${bank.length} 道。每套模考按十章权重抽取 60 题。`,
-  ...bank.flatMap(q => [
-    `### ${q.id} ${q.type === 'single' ? '单选' : '多选'}`, q.stem,
-    q.options.map(o => `- ${o.label}. ${o.text}`).join('\n'),
-    `**答案：${q.answer.join('、')}**　${q.analysis}`,
-    q.options.map(o => `- ${o.label}（${q.answer.includes(o.label) ? '应选' : '不选'}）：${o.reason}`).join('\n'),
-    `[考点：第 ${q.subChapter} 节 · ${q.tags[0]}](${q.wikiUrl})`,
-  ]),
+  `共 ${bank.length} 道。每套模考按十章权重抽取 60 题。搜索“辨析专练”可定位其中的 60 道精选题，答案中的问法标签为本站练习分类。`,
+  ...bank.flatMap(q => {
+    const style = q.tags.find(tag => drillStyles.has(tag));
+    return [
+      `### ${q.id} ${q.type === 'single' ? '单选' : '多选'}${style ? ' · 辨析专练' : ''}`, q.stem,
+      q.options.map(o => `- ${o.label}. ${o.text}`).join('\n'),
+      `**答案：${q.answer.join('、')}**${style ? ` 【${style}】` : ''}`,
+      `**关键区别：** ${q.analysis}`,
+      q.options.map(o => `- ${o.label}（${q.answer.includes(o.label) ? '应选' : '不选'}）：${o.reason}`).join('\n'),
+      `[考点：第 ${q.subChapter} 节 · ${q.tags[0]}](${q.wikiUrl})`,
+    ];
+  }),
 ];
 output('public/fde-study-notes.md', notes.join('\n\n') + '\n');
