@@ -6,9 +6,30 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="腾讯云人工智能前沿部署工程师 FDE 备考。课程笔记、原创题库、限时模考和错题复盘。" />
     <title>FDE 备考学习站 - 腾讯云人工智能前沿部署工程师</title>
+    <style>
+      html { background: #0e151f; }
+      #startup { max-width: 30rem; margin: 16vh auto; padding: 1.5rem; color: #dceaff;
+        font: 1rem/1.7 system-ui, sans-serif; text-align: center; }
+      #startup strong { display: block; font-size: 1.25rem; color: #94c7ff; }
+      #startup p { margin: .75rem 0; }
+      #startup button { background: #a5d5ff; border: 0; border-radius: .5rem; color: #0f2940;
+        padding: .7rem 1rem; font: inherit; cursor: pointer; }
+      #startup-help { visibility: hidden; animation: reveal-help 0s 7s forwards; }
+      @keyframes reveal-help { to { visibility: visible; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="startup" role="status">
+        <strong>FDE 备考学习站</strong>
+        <p>正在加载学习内容…</p>
+        <div id="startup-help">
+          <p>加载时间较长，请检查网络后重试。</p>
+          <button type="button" onclick="location.reload()">重新加载</button>
+        </div>
+        <noscript>请在浏览器中启用 JavaScript 后再打开本站。</noscript>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
