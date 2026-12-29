@@ -1,168 +1,138 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { loadRandomSession, saveRandomSession } from '../services/practiceSession';
+import {
+  loadRandomSession,
+  saveRandomSession,
+  restoreRound,
+  saveRound,
+  Round,
+  RandomSession,
+} from '../services/practiceSession';
 import { Question } from '../types';
 import { isAnswerCorrect } from '../services/examService';
-import {
-  recordAnswerResult,
-  getField,
-  toggleFavorite as toggleFav,
-  getFavorites,
-} from '../services/storage';
+import { recordAnswerResult, getField, toggleFavorite as toggleFav, getFavorites } from '../services/storage';
 
-interface PracticeReturn {
-  questions: Question[];
-  currentIndex: number;
-  currentQuestion: Question | null;
-  userAnswer: string[];
-  isSubmitted: boolean;
-  isCorrect: boolean;
-  stats: { answered: number; correct: number };
-  favorites: Set<string>;
-  submittedIds: Set<string>;
-  setQuestions: (qs: Question[]) => void;
-  answerQuestion: (answer: string[]) => void;
-  submitAnswer: () => boolean;
-  goNext: () => void;
-  goPrev: () => void;
-  goTo: (index: number) => void;
-  toggleFavorite: (questionId: string) => void;
-  reset: () => void;
+function fresh(questions: Question[], replay = false, retry = false): RandomSession {
+  return {
+    questions,
+    currentIndex: 0,
+    submitted: [],
+    answers: {},
+    retry,
+    seed: replay ? Math.floor(Math.random() * 2147483646) + 1 : 0,
+  };
 }
 
-export default function usePractice(mode: 'practice' | 'random' = 'practice'): PracticeReturn {
-  const [restored] = useState(() => mode === 'random' ? loadRandomSession() : null);
-  const [questions, setQuestionsState] = useState<Question[]>(restored?.questions || []);
-  const [currentIndex, setCurrentIndex] = useState(restored?.currentIndex || 0);
-  const [answers, setAnswers] = useState<Record<string, string[]>>(restored?.answers || {});
-  const [submittedSet, setSubmittedSet] = useState<Set<string>>(() => new Set(restored?.submitted));
-  const submittedRef = useRef(new Set(restored?.submitted));
-  const [stats, setStats] = useState(() => ({
-    answered: restored?.submitted.length || 0,
-    correct: restored?.questions.filter(q => restored.submitted.includes(q.id) &&
-      isAnswerCorrect(restored.answers[q.id] || [], q.answer, q.type)).length || 0,
-  }));
-  const [favorites, setFavorites] = useState<Set<string>>(getFavorites);
+export default function usePractice(mode: 'practice' | 'random' = 'practice', round?: Round) {
+  const [session, setSession] = useState<RandomSession>(
+    () =>
+      (round ? restoreRound(round) : mode === 'random' ? loadRandomSession() : null) ||
+      fresh(round?.questions || []),
+  );
+  const { questions, currentIndex, answers, submitted } = session;
+  const [favorites, setFavorites] = useState(getFavorites);
+  const [warning, setWarning] = useState('');
   const advanceTimer = useRef<number | null>(null);
-  const cancelAutoAdvance = useCallback(() => {
+  const cancel = useCallback(() => {
     if (advanceTimer.current !== null) window.clearTimeout(advanceTimer.current);
     advanceTimer.current = null;
   }, []);
-  useEffect(() => cancelAutoAdvance, [cancelAutoAdvance]);
-
+  // Reading an explanation, scrolling or typing a note takes priority over the one-second timer.
   useEffect(() => {
-    if (mode === 'random') saveRandomSession({ questions, currentIndex, answers, submitted: [...submittedSet] });
-  }, [mode, questions, currentIndex, answers, submittedSet]);
+    const stop = () => cancel();
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'focusin'];
+    for (const event of events) window.addEventListener(event, stop, { capture: true, passive: true });
+    return () => {
+      for (const event of events) window.removeEventListener(event, stop, true);
+      cancel();
+    };
+  }, [cancel]);
+  useEffect(() => {
+    try {
+      if (round) saveRound(round, session);
+      else if (mode === 'random') saveRandomSession(session);
+      setWarning('');
+    } catch {
+      setWarning('浏览器存储空间不足，本轮位置未保存。请先导出学习记录。');
+    }
+  }, [session, mode, round]);
 
-  const currentQuestion = questions[currentIndex] || null;
-  const userAnswer = currentQuestion ? (answers[currentQuestion.id] || []) : [];
-  const isSubmitted = currentQuestion ? submittedSet.has(currentQuestion.id) : false;
-  const isCorrect = currentQuestion && isSubmitted
-    ? isAnswerCorrect(userAnswer, currentQuestion.answer, currentQuestion.type)
-    : false;
+  const currentQuestion = questions[currentIndex];
+  const userAnswer = answers[currentQuestion?.id] || [];
+  const submittedIds = new Set(submitted);
+  const isSubmitted = !!currentQuestion && submittedIds.has(currentQuestion.id);
+  const correct = (q: Question) => isAnswerCorrect(answers[q.id] || [], q.answer, q.type);
+  const missed = questions.filter((q) => submittedIds.has(q.id) && !correct(q));
+  const stats = { answered: submitted.length, correct: submitted.length - missed.length };
+  const submittedRef = useRef(new Set(submitted));
+  const setQuestions = useCallback(
+    (qs: Question[], replay = false, retry = false) => {
+      cancel();
+      submittedRef.current.clear();
+      setSession(fresh(qs, replay, retry));
+    },
+    [cancel],
+  );
 
-  const setQuestions = useCallback((qs: Question[]) => {
-    cancelAutoAdvance();
-    setQuestionsState(qs);
-    setCurrentIndex(0);
-    setAnswers({});
-    setSubmittedSet(new Set());
-    submittedRef.current = new Set();
-    setStats({ answered: 0, correct: 0 });
-  }, [cancelAutoAdvance]);
-
-  const answerQuestion = useCallback((answer: string[]) => {
-    if (!currentQuestion || isSubmitted) return;
-    setAnswers(prev => ({ ...prev, [currentQuestion.id]: answer }));
-  }, [currentQuestion, isSubmitted]);
-
-  const submitAnswer = useCallback((): boolean => {
-    if (!currentQuestion || submittedRef.current.has(currentQuestion.id)) return false;
-    const ans = answers[currentQuestion.id] || [];
-    if (ans.length === 0) return false;
-
-    const correct = isAnswerCorrect(ans, currentQuestion.answer, currentQuestion.type);
+  function answerQuestion(answer: string[]) {
+    if (!currentQuestion || submittedRef.current.has(currentQuestion.id)) return;
+    setSession((s) => ({ ...s, answers: { ...s.answers, [currentQuestion.id]: answer } }));
+  }
+  function submitAnswer() {
+    if (!currentQuestion || !userAnswer.length || submittedRef.current.has(currentQuestion.id)) return false;
+    const isCorrect = correct(currentQuestion);
+    try {
+      recordAnswerResult({
+        questionId: currentQuestion.id,
+        userAnswer,
+        isCorrect,
+        timestamp: Date.now(),
+        mode,
+      });
+    } catch {
+      setWarning('本次答题未保存，请检查浏览器的本地存储后重试。');
+      return false;
+    }
     submittedRef.current.add(currentQuestion.id);
-
-    setSubmittedSet(prev => new Set(prev).add(currentQuestion.id));
-    setStats(prev => ({
-      answered: prev.answered + 1,
-      correct: prev.correct + (correct ? 1 : 0),
-    }));
-
-    // 记录答题
-    recordAnswerResult({
-      questionId: currentQuestion.id,
-      userAnswer: ans,
-      isCorrect: correct,
-      timestamp: Date.now(),
-      mode,
-    });
-
-    if (correct && getField('autoAdvanceOnCorrect') === true && currentIndex < questions.length - 1) {
-      cancelAutoAdvance();
-      const submittedIndex = currentIndex;
+    setSession((s) => ({ ...s, submitted: [...s.submitted, currentQuestion.id] }));
+    if (isCorrect && getField('autoAdvanceOnCorrect') && currentIndex < questions.length - 1) {
+      cancel();
       advanceTimer.current = window.setTimeout(() => {
-        setCurrentIndex(index => index === submittedIndex ? index + 1 : index);
+        setSession((s) => (s.currentIndex === currentIndex ? { ...s, currentIndex: currentIndex + 1 } : s));
         advanceTimer.current = null;
       }, 1000);
     }
-
-    return correct;
-  }, [currentQuestion, isSubmitted, answers, mode, currentIndex, questions.length, cancelAutoAdvance]);
-
-  const goNext = useCallback(() => {
-    cancelAutoAdvance();
-    if (currentIndex < questions.length - 1) {
-      setCurrentIndex(prev => Math.min(prev + 1, questions.length - 1));
-    }
-  }, [currentIndex, questions.length, cancelAutoAdvance]);
-
-  const goPrev = useCallback(() => {
-    cancelAutoAdvance();
-    if (currentIndex > 0) {
-      setCurrentIndex(prev => Math.max(prev - 1, 0));
-    }
-  }, [currentIndex, cancelAutoAdvance]);
-
-  const goTo = useCallback((index: number) => {
-    cancelAutoAdvance();
-    if (index >= 0 && index < questions.length) {
-      setCurrentIndex(index);
-    }
-  }, [questions.length, cancelAutoAdvance]);
-
-  const toggleFavorite = useCallback((questionId: string) => {
-    const isFav = toggleFav(questionId);
+    return isCorrect;
+  }
+  function goTo(index: number) {
+    cancel();
+    if (index >= 0 && index < questions.length) setSession((s) => ({ ...s, currentIndex: index }));
+  }
+  function toggleFavorite(id: string) {
+    toggleFav(id);
     setFavorites(getFavorites());
-  }, []);
-
-  const reset = useCallback(() => {
-    cancelAutoAdvance();
-    setQuestionsState([]);
-    setCurrentIndex(0);
-    setAnswers({});
-    setSubmittedSet(new Set());
-    submittedRef.current = new Set();
-    setStats({ answered: 0, correct: 0 });
-  }, [cancelAutoAdvance]);
-
+  }
   return {
     questions,
     currentIndex,
     currentQuestion,
     userAnswer,
     isSubmitted,
-    isCorrect,
+    isCorrect: isSubmitted && correct(currentQuestion),
     stats,
     favorites,
-    submittedIds: submittedSet,
+    submittedIds,
+    missed,
+    warning,
+    seed: session.seed,
+    retry: session.retry,
+    cancel,
     setQuestions,
     answerQuestion,
     submitAnswer,
-    goNext,
-    goPrev,
     goTo,
+    goNext: () => goTo(currentIndex + 1),
+    goPrev: () => goTo(currentIndex - 1),
     toggleFavorite,
-    reset,
+    reset: () => setQuestions([]),
   };
 }

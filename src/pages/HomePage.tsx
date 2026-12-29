@@ -1,163 +1,201 @@
-import { useNavigate } from 'react-router-dom';
-import useStats from '../hooks/useStats';
-import { getTotalCount } from '../services/questionService';
-import { FileText, BookOpen, Shuffle, ArrowRight, Trophy, AlertTriangle, LibraryBig } from 'lucide-react';
-import { chapters } from '../data/chapters';
-import { courseChapters, totalLessons } from '../data/chapters';
-import { getField } from '../services/storage';
-import { EXAM_DURATION_SECONDS, EXAM_QUESTION_COUNT } from '../data/exam';
 import StudyPlan from '../components/stats/StudyPlan';
+import { Link } from 'react-router-dom';
+import {
+  ArrowRight,
+  BookOpen,
+  CalendarCheck2,
+  ChevronRight,
+  Clock3,
+  RefreshCcw,
+  Shuffle,
+} from 'lucide-react';
+import useStats from '../hooks/useStats';
+import { chapters, totalLessons } from '../data/chapters';
+import { getAllQuestions } from '../data';
+import { getField, getWrongQuestions } from '../services/storage';
+import { getStudyQueue } from '../services/studyService';
+import { recentRound, loadRandomSession } from '../services/practiceSession';
+import { PracticeSets } from './PracticePage';
+import { sets } from '../services/training';
 
 export default function HomePage() {
-  const navigate = useNavigate();
   const stats = useStats();
-  const totalQuestions = getTotalCount();
-  const learnedCount = getField('completedLessons').length;
-
-  const quickActions = [
-    {
-      label: '模拟考试',
-      desc: `${EXAM_QUESTION_COUNT} 题 / ${EXAM_DURATION_SECONDS / 60} 分钟`,
-      icon: FileText,
-      color: 'from-primary to-primary-dark',
-      path: '/exam',
-    },
-    {
-      label: '章节练习',
-      desc: `${totalQuestions} 道题目`,
-      icon: BookOpen,
-      color: 'from-purple-500 to-purple-700',
-      path: '/practice',
-    },
-    {
-      label: '课程笔记',
-      desc: `${learnedCount} / ${totalLessons} 节已学`,
-      icon: LibraryBig,
-      color: 'from-amber-500 to-orange-600',
-      path: '/learn',
-    },
-    {
-      label: '随机练习',
-      desc: '自定义抽题',
-      icon: Shuffle,
-      color: 'from-primary-cyan to-teal-600',
-      path: '/random',
-    },
-  ];
-
-  const lastExam = stats.examHistory.length > 0
-    ? stats.examHistory[stats.examHistory.length - 1]
-    : null;
-
+  const { answered, correct } = stats.todayStats;
+  const queue = getStudyQueue();
+  const recent = recentRound();
+  const random = loadRandomSession();
+  const remaining = random ? random.questions.length - random.submitted.length : 0;
+  const seen = new Set(getField('answerRecords').map((r) => r.questionId));
+  const wrongIds = getWrongQuestions();
+  const wrong = getAllQuestions().filter((q) => wrongIds.has(q.id)).length;
+  const diagnostic = sets[0].questions.filter((q) => !seen.has(q.id)).length;
+  const lastExam = stats.examHistory[stats.examHistory.length - 1];
+  const suggestion = recent
+    ? [
+        recent.title,
+        `上次已完成 ${recent.done} / ${recent.count} 题。保留了你的选择和解析。`,
+        '继续练习',
+        recent.path,
+      ]
+    : remaining > 0
+      ? ['继续上次的随机练习', `这一轮还剩 ${remaining} 题，接着上次的位置作答。`, '继续练习', '/random']
+      : queue.due.length
+        ? [
+            `今天有 ${queue.due.length} 道题待复习`,
+            '先回想昨天的判断，再看选项。答错的题会提前进入下一次复习。',
+            '复习到期题',
+            '/random?source=due',
+          ]
+        : diagnostic
+          ? [
+              '用 10 道题找到薄弱章节',
+              '每章一道，先独立判断。做完能看到漏选、误选和对应笔记，再集中练错题。',
+              '开始摸底',
+              '/practice?set=check',
+            ]
+          : wrong
+            ? [
+                '再试一次做错的题',
+                `错题本里有 ${wrong} 道可练题。先说出判断依据，再用解析检查。`,
+                '开始巩固',
+                '/random?source=wrong',
+              ]
+            : queue.unseen.length
+              ? [
+                  '从新情境检验判断',
+                  '从没有练过的题中抽一组，做完再决定要回顾哪一节。',
+                  '练未做题',
+                  '/random?source=unseen',
+                ]
+              : [
+                  '用一张完整试卷检验掌握程度',
+                  '120 分钟，按考试权重抽取 40 道单选与 20 道多选。',
+                  '进入模考',
+                  '/exam',
+                ];
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Welcome */}
-      <div className="card-glow rounded-2xl bg-gradient-to-r from-bg-secondary to-bg-tertiary p-6">
-        <h1 className="text-2xl font-bold text-text-primary mb-1">
-          欢迎使用 <span className="gradient-text">FDE 备考学习站</span>
-        </h1>
-        <p className="text-sm text-text-secondary">
-          腾讯云人工智能前沿部署工程师 · {courseChapters.length} 章 {totalLessons} 节 · {totalQuestions} 道原创练习题
-        </p>
-      </div>
-
-      {/* Quick actions */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {quickActions.map(({ label, desc, icon: Icon, color, path }) => (
-          <button
-            key={path}
-            onClick={() => navigate(path)}
-            className="card-glow rounded-xl bg-bg-secondary p-5 text-left group hover:-translate-y-1 transition-all duration-300 cursor-pointer"
-          >
-            <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${color} flex items-center justify-center mb-4 group-hover:scale-110 transition-transform`}>
-              <Icon size={24} className="text-white" />
-            </div>
-            <h3 className="text-base font-bold text-text-primary mb-1">{label}</h3>
-            <p className="text-xs text-text-secondary">{desc}</p>
-            <div className="flex items-center gap-1 mt-3 text-xs text-primary-light opacity-0 group-hover:opacity-100 transition-opacity">
-              开始 <ArrowRight size={12} />
-            </div>
-          </button>
-        ))}
-      </div>
-
-      <StudyPlan todayAnswered={stats.todayStats.answered} chapterStats={stats.chapterStats} />
-
-      {/* Bottom row */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Today summary */}
-        <div className="card-glow rounded-xl bg-bg-secondary p-5">
-          <h3 className="text-sm font-semibold text-text-primary mb-4">今日学习</h3>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="bg-bg-card rounded-lg p-3 text-center">
-              <div className="text-xl font-bold text-primary-light">{stats.todayStats.answered}</div>
-              <div className="text-[10px] text-text-secondary">做题数</div>
-            </div>
-            <div className="bg-bg-card rounded-lg p-3 text-center">
-              <div className="text-xl font-bold text-success">{stats.todayStats.correct}</div>
-              <div className="text-[10px] text-text-secondary">正确数</div>
-            </div>
-            <div className="bg-bg-card rounded-lg p-3 text-center">
-              <div className="text-xl font-bold text-primary-cyan">
-                {stats.todayStats.answered > 0
-                  ? Math.round((stats.todayStats.correct / stats.todayStats.answered) * 100)
-                  : 0}%
-              </div>
-              <div className="text-[10px] text-text-secondary">正确率</div>
-            </div>
+    <div className="space-y-5">
+      <div className="study-hero">
+        <div className="hero-main">
+          <p className="eyebrow">腾讯云人工智能前沿部署工程师 · TCCP</p>
+          <h1>{suggestion[0]}</h1>
+          <p className="text-text-secondary leading-7">{suggestion[1]}</p>
+          <div className="hero-links">
+            <Link className="primary-link" to={suggestion[3]}>
+              {suggestion[2]}
+              <ArrowRight size={17} />
+            </Link>
+            <Link className="inline-flex items-center gap-2" to="/learn">
+              <BookOpen size={17} />
+              课程笔记
+            </Link>
           </div>
         </div>
-
-        {/* Last exam */}
-        <div className="card-glow rounded-xl bg-bg-secondary p-5">
-          <h3 className="text-sm font-semibold text-text-primary mb-4">最近模考</h3>
-          {lastExam ? (
-            <div className="flex items-center gap-4">
-              <div className={`w-16 h-16 rounded-full flex items-center justify-center ${
-                lastExam.passed ? 'bg-success/15 ring-2 ring-success/20' : 'bg-danger/15 ring-2 ring-danger/20'
-              }`}>
-                {lastExam.passed ? (
-                  <Trophy size={24} className="text-success" />
-                ) : (
-                  <span className="text-lg font-bold text-danger">{lastExam.score}</span>
-                )}
-              </div>
-              <div>
-                <div className={`text-2xl font-bold ${lastExam.passed ? 'text-success' : 'text-danger'}`}>
-                  {lastExam.score} 分
-                </div>
-                <div className="text-xs text-text-secondary">
-                  {lastExam.passed ? '✅ 通过' : '❌ 未通过'} · {lastExam.correctCount}/{lastExam.totalQuestions} 正确
-                </div>
-                <div className="text-[10px] text-text-muted mt-0.5">
-                  {new Date(lastExam.startTime).toLocaleDateString('zh-CN')}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="text-sm text-text-muted text-center py-4">
-              暂无模考记录，快去试试吧！
-            </div>
-          )}
-        </div>
+        <StudyPlan answered={answered} correct={correct} />
       </div>
-
-      {/* Weak points */}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(280px,1fr)] items-start">
+        <section className="panel">
+          <div className="section-head">
+            <h2>公开考点专练</h2>
+            <Link to="/practice">
+              全部练习 <ChevronRight size={16} />
+            </Link>
+          </div>
+          <p className="text-sm text-text-secondary mt-2">
+            按公开模拟题和近期题库选题，均为原创练习。右侧显示已练进度。
+          </p>
+          <PracticeSets compact />
+          <div className="flex gap-4 flex-wrap text-sm text-primary-light pt-4 border-t border-white/10">
+            <Link to="/practice?set=history">历史样题考点 · 15 题</Link>
+            <Link to="/resources">核对题源 ↗</Link>
+          </div>
+        </section>
+        <section className="panel">
+          <div className="section-head">
+            <h2>继续备考</h2>
+            <Link to="/stats">
+              学习统计 <ChevronRight size={16} />
+            </Link>
+          </div>
+          <Link className="list-row" to="/exam">
+            <CalendarCheck2 size={19} />
+            <span>
+              模拟考试<small>60 题 · 120 分钟{lastExam ? ' · 上次 ' + lastExam.score + ' 分' : ''}</small>
+            </span>
+            <ChevronRight size={16} />
+          </Link>
+          <Link className="list-row" to="/exam?paper=history">
+            <Clock3 size={19} />
+            <span>样题考点短卷</span>
+            <span>15 题 · 30 分钟</span>
+          </Link>
+          <Link className="list-row" to="/random?source=due">
+            <Clock3 size={19} />
+            <span>到期复习</span>
+            <span>{queue.due.length} 题</span>
+          </Link>
+          <Link className="list-row" to="/wrong">
+            <RefreshCcw size={19} />
+            <span>错题本</span>
+            <span>{wrong} 题</span>
+          </Link>
+          <Link className="list-row" to="/random?source=unseen">
+            <Shuffle size={19} />
+            <span>未做题</span>
+            <span>{queue.unseen.length} 题</span>
+          </Link>
+          <Link className="list-row" to="/learn">
+            <BookOpen size={19} />
+            <span>已学笔记</span>
+            <span>
+              {getField('completedLessons').length} / {totalLessons} 节
+            </span>
+          </Link>
+        </section>
+      </div>
       {stats.weakPoints.length > 0 && (
-        <div className="card-glow rounded-xl bg-bg-secondary p-5">
-          <div className="flex items-center gap-2 mb-3">
-            <AlertTriangle size={14} className="text-warning" />
-            <h3 className="text-sm font-semibold text-text-primary">需要加强的知识点</h3>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {stats.weakPoints.slice(0, 6).map(wp => (
-              <button key={wp.subChapter} onClick={() => navigate(`/practice?chapter=${wp.chapter}&sub=${encodeURIComponent(wp.subChapter)}`)} className="px-3 py-1.5 rounded-lg bg-danger/10 text-danger text-xs border border-danger/20 hover:bg-danger/20">
-                {wp.name}（{wp.rate}%）
-              </button>
-            ))}
-          </div>
-        </div>
+        <section className="panel">
+          <h2 className="section-title">建议回顾的小节</h2>
+          {stats.weakPoints.slice(0, 4).map((wp) => (
+            <Link
+              className="list-row"
+              key={wp.subChapter}
+              to={`/practice?chapter=${wp.chapter}&sub=${wp.subChapter}`}
+            >
+              <span>
+                {wp.subChapter} {wp.name}
+              </span>
+              <span>正确率 {wp.rate}% →</span>
+            </Link>
+          ))}
+        </section>
       )}
+      <section className="panel">
+        <div className="section-head">
+          <h2>章节进度</h2>
+          <span className="text-sm text-text-secondary">
+            已练 {queue.covered} / {getAllQuestions().length} 题
+          </span>
+        </div>
+        <div className="chapter-grid">
+          {chapters.map((c) => {
+            const progress = stats.chapterStats[c.id];
+            return (
+              <Link to={'/practice?chapter=' + c.id} key={c.id}>
+                <span className="chapter-number">{String(c.id).padStart(2, '0')}</span>
+                <span>
+                  {c.name}
+                  <small>
+                    {progress.uniqueAnswered} / {progress.total} 题 ·{' '}
+                    {c.weight ? '权重 ' + c.weight + '%' : '拓展'}
+                  </small>
+                </span>
+                <ChevronRight size={16} />
+              </Link>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

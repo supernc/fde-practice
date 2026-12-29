@@ -28,7 +28,7 @@ export default function ExamToolbar({
   onTimeUp,
 }: ExamToolbarProps) {
   return (
-    <div className="sticky top-16 z-30 bg-bg-primary/90 backdrop-blur-md border-b border-white/5 px-2 sm:px-6 py-3">
+    <div className="exam-toolbar sticky top-16 z-30 bg-bg-primary/90 backdrop-blur-md border-b border-white/5 px-2 sm:px-6 py-3">
       <div className="flex flex-wrap gap-2 items-center justify-between">
         {/* Left: Progress */}
         <div className="flex items-center gap-4">
@@ -48,7 +48,7 @@ export default function ExamToolbar({
         <ExamTimer deadline={deadline} onTimeUp={onTimeUp} />
 
         {/* Right: Actions */}
-        <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+        <div className="exam-controls flex flex-wrap items-center gap-1 sm:gap-2">
           <Button variant="ghost" size="sm" onClick={onPrev} disabled={currentIndex === 0}>
             <ChevronLeft size={16} />
             上一题

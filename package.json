@@ -1,14 +1,15 @@
 {
   "name": "fde-practice",
   "private": true,
-  "version": "3.3.0",
+  "version": "3.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "bank": "node scripts/expand-bank.mjs",
-    "test": "node scripts/expand-bank.mjs --check && node scripts/verify-learning.mjs"
+    "test": "node scripts/expand-bank.mjs --check && node scripts/verify-learning.mjs",
+    "offline": "node scripts/build-offline.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",

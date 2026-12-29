@@ -1,4 +1,4 @@
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import Button from './Button';
 
@@ -18,35 +18,36 @@ const sizeMap = {
 };
 
 export default function Modal({ isOpen, onClose, title, children, actions, size = 'md' }: ModalProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const label = useId();
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
-    };
+    const el = dialog.current;
+    if (!isOpen || !el) return;
+    el.showModal();
+    return () => el.close();
   }, [isOpen]);
-
   if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center animate-fade-in">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        onClick={onClose}
-      />
-
+    <dialog
+      ref={dialog}
+      aria-labelledby={label}
+      onCancel={onClose}
+      onClick={(e) => {
+        if (e.target === dialog.current) onClose();
+      }}
+      className={`m-auto w-[calc(100%-1.5rem)] ${sizeMap[size]} rounded-2xl bg-bg-secondary text-text-primary backdrop:bg-black/70`}
+    >
       {/* Modal */}
       <div
-        className={`relative ${sizeMap[size]} w-full mx-4 bg-bg-secondary rounded-2xl border border-white/10 shadow-2xl shadow-black/50 animate-slide-up`}
+        className={`relative ${sizeMap[size]} w-full bg-bg-secondary rounded-2xl border border-white/10 shadow-2xl shadow-black/50 animate-slide-up`}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/5">
-          <h3 className="text-lg font-bold text-text-primary">{title}</h3>
+          <h3 id={label} className="text-lg font-bold text-text-primary">
+            {title}
+          </h3>
           <button
+            aria-label="关闭对话框"
             onClick={onClose}
             className="p-1 rounded-lg text-text-secondary hover:text-text-primary hover:bg-white/5 transition-colors cursor-pointer"
           >
@@ -59,12 +60,12 @@ export default function Modal({ isOpen, onClose, title, children, actions, size 
 
         {/* Footer */}
         {actions && (
-          <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-white/5">
+          <div className="flex flex-wrap items-center justify-end gap-3 px-4 py-4 border-t border-white/5">
             {actions}
           </div>
         )}
       </div>
-    </div>
+    </dialog>
   );
 }
 

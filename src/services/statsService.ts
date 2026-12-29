@@ -8,21 +8,23 @@ import { getAllQuestions } from '../data';
 // 计算完整统计数据
 export function getStatsData(): StatsData {
   const records = getAnswerRecords();
-  const examHistory = getExamHistory();
+  const examHistory = getExamHistory().filter(
+    (exam) => Number.isFinite(exam.score) && (!exam.paper || exam.paper === 'full'),
+  );
   const dailyStats = getField('dailyStats');
   const streakDays = getCurrentStreak();
   const chapterCounts = getChapterCounts();
 
   // 总体统计
   const totalAnswered = records.length;
-  const totalCorrect = records.filter(r => r.isCorrect).length;
+  const totalCorrect = records.filter((r) => r.isCorrect).length;
   const correctRate = totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : 0;
 
   // 各章节统计
   const chapterStats = calculateChapterStats(records, chapterCounts);
 
   // 考试历史统计
-  const scores = examHistory.map(e => e.score);
+  const scores = examHistory.map((e) => e.score);
   const bestScore = scores.length > 0 ? Math.max(...scores) : 0;
   const avgScore = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
 
@@ -46,23 +48,23 @@ export function getStatsData(): StatsData {
 // 计算各章节统计
 function calculateChapterStats(
   records: AnswerRecord[],
-  chapterCounts: Record<number, number>
+  chapterCounts: Record<number, number>,
 ): StatsData['chapterStats'] {
   const stats: StatsData['chapterStats'] = {};
 
-  const questionMap = new Map(getAllQuestions().map(q => [q.id, q]));
+  const questionMap = new Map(getAllQuestions().map((q) => [q.id, q]));
   for (const chapter of chapters) {
-    const chapterRecords = records.filter(r => {
+    const chapterRecords = records.filter((r) => {
       return questionMap.get(r.questionId)?.chapter === chapter.id;
     });
 
     const answered = chapterRecords.length;
-    const correct = chapterRecords.filter(r => r.isCorrect).length;
+    const correct = chapterRecords.filter((r) => r.isCorrect).length;
 
     stats[chapter.id] = {
       name: chapter.name,
       answered,
-      uniqueAnswered: new Set(chapterRecords.map(r => r.questionId)).size,
+      uniqueAnswered: new Set(chapterRecords.map((r) => r.questionId)).size,
       correct,
       rate: answered > 0 ? Math.round((correct / answered) * 100) : 0,
       total: chapterCounts[chapter.id] || 0,
@@ -74,9 +76,10 @@ function calculateChapterStats(
 
 // 找出薄弱知识点（正确率低于 60%）
 function findWeakPoints(records: AnswerRecord[]): StatsData['weakPoints'] {
-  const subChapterStats: Record<string, { correct: number; total: number; chapter: number; name: string }> = {};
+  const subChapterStats: Record<string, { correct: number; total: number; chapter: number; name: string }> =
+    {};
 
-  const questionMap = new Map(getAllQuestions().map(q => [q.id, q]));
+  const questionMap = new Map(getAllQuestions().map((q) => [q.id, q]));
   for (const record of records) {
     const question = questionMap.get(record.questionId);
     if (!question) continue;
@@ -84,8 +87,8 @@ function findWeakPoints(records: AnswerRecord[]): StatsData['weakPoints'] {
     const subCh = question.subChapter;
 
     if (!subChapterStats[subCh]) {
-      const chapterInfo = chapters.find(c => c.id === chNum);
-      const subChapterInfo = chapterInfo?.subChapters.find(sc => sc.id === subCh);
+      const chapterInfo = chapters.find((c) => c.id === chNum);
+      const subChapterInfo = chapterInfo?.subChapters.find((sc) => sc.id === subCh);
       subChapterStats[subCh] = {
         correct: 0,
         total: 0,
@@ -101,7 +104,7 @@ function findWeakPoints(records: AnswerRecord[]): StatsData['weakPoints'] {
   }
 
   return Object.entries(subChapterStats)
-    .filter(([, stats]) => stats.total >= 3 && (stats.correct / stats.total) < 0.6)
+    .filter(([, stats]) => stats.total >= 3 && stats.correct / stats.total < 0.6)
     .map(([subChapter, stats]) => ({
       chapter: stats.chapter,
       subChapter,

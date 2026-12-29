@@ -30,9 +30,9 @@ export default function OptionItem({
 
   const labelColors = {
     default: selected ? 'bg-primary text-white' : 'bg-white/10 text-text-secondary',
-    correct: 'bg-success text-white',
-    wrong: 'bg-danger text-white',
-    missed: 'bg-warning text-white',
+    correct: 'bg-success text-bg-primary',
+    wrong: 'bg-danger text-bg-primary',
+    missed: 'bg-warning text-bg-primary',
   };
 
   return (

@@ -43,17 +43,13 @@ export default function QuestionCard({
     setNoteText(getNote(question.id));
   }, [question.id]);
 
-  function handleNoteBlur() {
-    saveNote(question.id, noteText);
-  }
-
   function handleOptionClick(label: string) {
     if (showResult) return;
 
     if (isMultiple) {
       // 多选：切换选中状态
       const newAnswer = userAnswer.includes(label)
-        ? userAnswer.filter(a => a !== label)
+        ? userAnswer.filter((a) => a !== label)
         : [...userAnswer, label];
       onAnswer(question.id, newAnswer);
     } else {
@@ -107,10 +103,10 @@ export default function QuestionCard({
 
         {onToggleFavorite && (
           <button
-            aria-label={isFavorited ? "取消收藏" : "收藏题目"}
+            aria-label={isFavorited ? '取消收藏' : '收藏题目'}
             aria-pressed={isFavorited}
             onClick={() => onToggleFavorite(question.id)}
-            className={`p-1.5 rounded-lg transition-all cursor-pointer ${
+            className={`p-3 rounded-lg transition-all cursor-pointer ${
               isFavorited
                 ? 'text-warning bg-warning/10'
                 : 'text-text-muted hover:text-warning hover:bg-warning/5'
@@ -129,6 +125,7 @@ export default function QuestionCard({
 
       {showResult && (
         <AnalysisPanel
+          question={question}
           correctAnswer={question.answer}
           userAnswer={userAnswer}
           isCorrect={isCorrect}
@@ -163,21 +160,25 @@ export default function QuestionCard({
         ))}
       </div>
 
-      {/* Note section */}
-      <div className="mt-4 rounded-xl bg-bg-card/50 border border-white/5 p-4">
-        <div className="flex items-center gap-2 mb-2">
-          <FileText size={14} className="text-warning" />
-          <span className="text-xs font-semibold text-warning">我的备注</span>
-        </div>
-        <textarea
-          value={noteText}
-          onChange={(e) => setNoteText(e.target.value)}
-          onBlur={handleNoteBlur}
-          aria-label="我的备注"
-          placeholder="在此输入备注内容..."
-          className="w-full min-h-[60px] px-3 py-2 rounded-lg bg-bg-primary border border-white/10 text-sm text-text-primary placeholder-text-muted resize-y focus:outline-none focus:border-primary/40 focus:ring-1 focus:ring-primary/20 transition-all"
-        />
-      </div>
+      {mode !== 'exam' && (
+        <details className="study-note" key={question.id}>
+          <summary>
+            <FileText size={16} />
+            我的备注{noteText.trim() ? ' · 已记录' : ''}
+          </summary>
+          <textarea
+            value={noteText}
+            onChange={(e) => {
+              setNoteText(e.target.value);
+              saveNote(question.id, e.target.value);
+            }}
+            aria-label="我的备注"
+            maxLength={12000}
+            placeholder="写下判断依据或容易误选的原因，自动保存"
+            className="w-full min-h-24 px-3 py-2 rounded-lg bg-bg-primary border border-white/10 text-sm text-text-primary placeholder-text-muted resize-y"
+          />
+        </details>
+      )}
     </div>
   );
 }

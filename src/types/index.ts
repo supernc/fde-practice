@@ -1,27 +1,31 @@
 // 选项结构
 export interface Option {
-  label: string;  // A, B, C, D
-  text: string;   // 选项内容
+  label: string; // A, B, C, D
+  text: string; // 选项内容
   reason?: string; // 旧版存档和未交卷试卷没有逐项说明
 }
 
 // 题目结构
 export interface Question {
-  id: string;                    // 唯一标识，如 "ch2-cvm-003"
-  stem: string;                  // 题干文本
-  options: Option[];             // 选项数组
-  answer: string[];              // 正确答案，如 ["A"] 或 ["A","C"]
-  type: "single" | "multiple";   // 题型
-  chapter: number;               // 所属章节
-  subChapter: string;            // 子章节标识
-  tags: string[];                // 知识点标签
-  analysis: string;              // 解析文本
-  wikiUrl?: string;              // 对应 Wiki 页面链接
-  difficulty: 1 | 2 | 3;        // 难度等级
+  id: string; // 唯一标识，如 "ch2-cvm-003"
+  track?: 'sample' | 'dec' | 'field';
+  focus?: string;
+  historical?: number;
+  stem: string; // 题干文本
+  options: Option[]; // 选项数组
+  answer: string[]; // 正确答案，如 ["A"] 或 ["A","C"]
+  type: 'single' | 'multiple'; // 题型
+  chapter: number; // 所属章节
+  subChapter: string; // 子章节标识
+  tags: string[]; // 知识点标签
+  analysis: string; // 解析文本
+  wikiUrl?: string; // 对应 Wiki 页面链接
+  difficulty: 1 | 2 | 3; // 难度等级
 }
 
 // 考试记录
 export interface ExamRecord {
+  paper?: import('../data/exam').PaperMode;
   questionIds?: string[];
   id: string;
   startTime: number;
@@ -30,7 +34,7 @@ export interface ExamRecord {
   passed: boolean;
   totalQuestions: number;
   correctCount: number;
-  answers: Record<string, string[]>;  // questionId -> 用户选择
+  answers: Record<string, string[]>; // questionId -> 用户选择
   chapterScores: Record<number, { correct: number; total: number }>;
 }
 
@@ -48,7 +52,7 @@ export interface ChapterInfo {
   id: number;
   name: string;
   description: string;
-  weight: number;  // 考试占比百分比
+  weight: number; // 考试占比百分比
   subChapters: SubChapter[];
   wikiUrl: string;
 }
@@ -64,18 +68,24 @@ export interface SubChapter {
 export interface UserProgress {
   totalAnswered: number;
   totalCorrect: number;
-  chapterProgress: Record<number, {
-    answered: number;
-    correct: number;
-    total: number;
-  }>;
-  dailyStats: Record<string, {
-    answered: number;
-    correct: number;
-  }>;
+  chapterProgress: Record<
+    number,
+    {
+      answered: number;
+      correct: number;
+      total: number;
+    }
+  >;
+  dailyStats: Record<
+    string,
+    {
+      answered: number;
+      correct: number;
+    }
+  >;
   examHistory: ExamRecord[];
-  wrongQuestions: Set<string>;  // questionId set
-  favorites: Set<string>;       // questionId set
+  wrongQuestions: Set<string>; // questionId set
+  favorites: Set<string>; // questionId set
   lastStudyDate: string;
   streakDays: number;
 }
@@ -85,6 +95,7 @@ export type ExamStatus = 'idle' | 'preparing' | 'ongoing' | 'submitted';
 
 // 考试状态机
 export interface ExamState {
+  paper?: import('../data/exam').PaperMode;
   status: ExamStatus;
   questions: Question[];
   currentIndex: number;
@@ -113,8 +124,8 @@ export interface StorageData {
   completedLessons: string[];
   courseNotes: Record<string, string>;
   answerRecords: AnswerRecord[];
-  wrongQuestions: string[];     // questionId array (JSON不支持Set)
-  favorites: string[];          // questionId array
+  wrongQuestions: string[]; // questionId array (JSON不支持Set)
+  favorites: string[]; // questionId array
   examHistory: ExamRecord[];
   dailyStats: Record<string, { answered: number; correct: number }>;
   lastStudyDate: string;
@@ -127,14 +138,17 @@ export interface StatsData {
   totalAnswered: number;
   totalCorrect: number;
   correctRate: number;
-  chapterStats: Record<number, {
-    name: string;
-    answered: number;
-    uniqueAnswered: number;
-    correct: number;
-    rate: number;
-    total: number;
-  }>;
+  chapterStats: Record<
+    number,
+    {
+      name: string;
+      answered: number;
+      uniqueAnswered: number;
+      correct: number;
+      rate: number;
+      total: number;
+    }
+  >;
   examHistory: ExamRecord[];
   bestScore: number;
   avgScore: number;

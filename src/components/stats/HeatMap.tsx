@@ -70,7 +70,7 @@ export default function HeatMap({ dailyStats, days = 90 }: HeatMapProps) {
           </div>
         ))}
       </div>
-      <div className="flex items-center gap-2 mt-3 text-[10px] text-text-muted">
+      <div className="flex items-center gap-2 mt-3 text-xs text-text-muted">
         <span>少</span>
         {levelColors.map((color, i) => (
           <div key={i} className={`w-3 h-3 rounded-sm ${color}`} />

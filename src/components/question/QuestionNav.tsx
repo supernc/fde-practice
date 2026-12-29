@@ -33,10 +33,12 @@ export default function QuestionNav({
       {Array.from({ length: total }, (_, i) => (
         <button
           key={i}
+          aria-current={i===currentIndex?'step':undefined}
+          aria-label={`第 ${i+1} 题，${answeredMap[i]?'已答':'未答'}${markedSet?.has(i)?'，已标记':''}`}
           onClick={() => onNavigate(i)}
           className={twMerge(
             'border rounded-lg font-medium transition-all duration-200 cursor-pointer',
-            compact ? 'w-7 h-7 text-[10px]' : 'w-9 h-9 text-xs',
+            compact ? 'w-8 h-8 text-xs' : 'w-9 h-9 text-xs',
             getStyle(i)
           )}
         >

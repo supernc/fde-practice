@@ -39,7 +39,7 @@ export default function DataManagePage() {
 
   // 导入文件处理
   const processFile = (file: File) => {
-    if (!file.name.endsWith('.json')) {
+    if (!file.name.toLowerCase().endsWith('.json')) {
       setImportResult({ success: false, message: '请选择 .json 格式的文件' });
       return;
     }
@@ -99,9 +99,16 @@ export default function DataManagePage() {
     setImportResult({ success: true, message: '所有数据已清空' });
   };
 
-  const hasData = summary.answerRecords > 0 || summary.wrongQuestions > 0 ||
-                  summary.favorites > 0 || summary.examHistory > 0 || summary.notes > 0 || summary.dailyStats > 0 ||
-                  summary.completedLessons > 0 || summary.courseNotes > 0 || summary.hasSettings;
+  const hasData =
+    summary.answerRecords > 0 ||
+    summary.wrongQuestions > 0 ||
+    summary.favorites > 0 ||
+    summary.examHistory > 0 ||
+    summary.notes > 0 ||
+    summary.dailyStats > 0 ||
+    summary.completedLessons > 0 ||
+    summary.courseNotes > 0 ||
+    summary.hasSettings;
 
   return (
     <div className="space-y-6 animate-fade-in max-w-4xl">
@@ -112,7 +119,7 @@ export default function DataManagePage() {
           数据管理
         </h2>
         <p className="text-sm text-text-secondary mt-1">
-          导出/导入学习数据，在不同设备间同步进度
+          导出 JSON 备份，在其他浏览器导入。进行中的题序与未交卷的考试仅留在本机。
         </p>
       </div>
 
@@ -143,7 +150,11 @@ export default function DataManagePage() {
             label="考试记录"
             value={summary.examHistory}
           />
-          <DataStatItem icon={<FileText size={18} className="text-warning" />} label="题目备注" value={summary.notes} />
+          <DataStatItem
+            icon={<FileText size={18} className="text-warning" />}
+            label="题目备注"
+            value={summary.notes}
+          />
           <DataStatItem
             icon={<Calendar size={18} className="text-success" />}
             label="学习天数"
@@ -171,9 +182,7 @@ export default function DataManagePage() {
             <Download size={18} />
             导出为 JSON 文件
           </button>
-          {!hasData && (
-            <p className="text-xs text-text-secondary mt-2 text-center">暂无数据可导出</p>
-          )}
+          {!hasData && <p className="text-xs text-text-secondary mt-2 text-center">暂无数据可导出</p>}
         </div>
 
         {/* 导入 */}
@@ -185,12 +194,13 @@ export default function DataManagePage() {
           <p className="text-xs text-text-secondary mb-4">
             从其他设备导出的 JSON 文件导入，自动去重合并（同题备注优先保留本机版本）
           </p>
-          <div
+          <button
+            type="button"
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
             onClick={handleImport}
-            className={`w-full py-6 px-4 rounded-lg border-2 border-dashed transition-all duration-200 flex flex-col items-center justify-center gap-2 cursor-pointer ${
+            className={`w-full py-4 px-4 rounded-md border border-dashed transition-all duration-200 flex flex-col items-center justify-center gap-2 cursor-pointer ${
               isDragging
                 ? 'border-primary bg-primary/10'
                 : 'border-white/10 hover:border-primary/50 hover:bg-white/[0.02]'
@@ -200,7 +210,7 @@ export default function DataManagePage() {
             <span className="text-sm text-text-secondary">
               {isDragging ? '释放文件即可导入' : '点击选择或拖拽 JSON 文件'}
             </span>
-          </div>
+          </button>
           <input
             ref={fileInputRef}
             type="file"
@@ -254,9 +264,7 @@ export default function DataManagePage() {
           <AlertTriangle size={16} />
           危险操作
         </h3>
-        <p className="text-xs text-text-secondary mb-4">
-          清空所有学习数据，此操作不可恢复。建议先导出备份。
-        </p>
+        <p className="text-xs text-text-secondary mb-4">清空所有学习数据，此操作不可恢复。建议先导出备份。</p>
         {!showClearConfirm ? (
           <button
             onClick={() => setShowClearConfirm(true)}
@@ -292,10 +300,22 @@ export default function DataManagePage() {
           使用说明
         </h3>
         <div className="space-y-2 text-xs text-text-secondary leading-relaxed">
-          <p>📱 <strong className="text-text-primary">跨设备同步</strong>：在电脑 A「导出」→ 传输 JSON 文件 → 在电脑 B「导入」</p>
-          <p>🔄 <strong className="text-text-primary">智能合并</strong>：导入时自动去重，不会覆盖已有数据，可放心多次导入</p>
-          <p>📊 <strong className="text-text-primary">去重规则</strong>：答题记录按题目+时间戳去重，错题/收藏按题目ID去重，考试按考试ID去重</p>
-          <p>💾 <strong className="text-text-primary">数据安全</strong>：建议定期导出备份，清除浏览器缓存会丢失所有本地数据</p>
+          <p>
+            📱 <strong className="text-text-primary">跨设备同步</strong>：在电脑 A「导出」→ 传输 JSON 文件 →
+            在电脑 B「导入」
+          </p>
+          <p>
+            🔄 <strong className="text-text-primary">智能合并</strong>
+            ：导入时自动去重，不会覆盖已有数据，可放心多次导入
+          </p>
+          <p>
+            📊 <strong className="text-text-primary">去重规则</strong>
+            ：答题记录按题目+时间戳去重，错题/收藏按题目ID去重，考试按考试ID去重
+          </p>
+          <p>
+            💾 <strong className="text-text-primary">数据安全</strong>
+            ：建议定期导出备份，清除浏览器缓存会丢失所有本地数据
+          </p>
         </div>
       </div>
     </div>
@@ -309,18 +329,24 @@ function DataStatItem({ icon, label, value }: { icon: React.ReactNode; label: st
       {icon}
       <div>
         <p className="text-lg font-bold text-text-primary">{value}</p>
-        <p className="text-[10px] text-text-secondary">{label}</p>
+        <p className="text-xs text-text-secondary">{label}</p>
       </div>
     </div>
   );
 }
 
 // 合并统计项
-function MergeStat({ label, stat }: { label: string; stat: { before: number; imported: number; after: number } }) {
+function MergeStat({
+  label,
+  stat,
+}: {
+  label: string;
+  stat: { before: number; imported: number; after: number };
+}) {
   const added = stat.after - stat.before;
   return (
     <div className="bg-white/[0.03] rounded-lg px-3 py-2">
-      <p className="text-[10px] text-text-secondary">{label}</p>
+      <p className="text-xs text-text-secondary">{label}</p>
       <p className="text-sm text-text-primary font-medium">
         {stat.before} → {stat.after}
         {added > 0 && <span className="text-success ml-1 text-xs">+{added}</span>}

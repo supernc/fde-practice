@@ -1,0 +1,30 @@
+{
+  "sample": {
+    "title": "模拟题变式",
+    "label": "社区模拟题解析",
+    "description": "20 个公开考点，各换一个情境。重点练习反向提问、遗漏条件和容易混淆的概念。",
+    "url": "https://cloud.tencent.com/developer/article/2808161",
+    "note": "社区作者说明答案由其推导。此处仅对照主题，重新写题并按题设给出理由。"
+  },
+  "dec": {
+    "title": "12 月专项",
+    "label": "开源库 12 月自编专项",
+    "description": "15 道选型、交接、成员授权和成本题。遇到数字题，先区分本次与累计。",
+    "url": "https://github.com/corpdock-ai/tencent-fde-tccp-prep/blob/main/data/revision_202612.json",
+    "note": "参考 2026 年 12 月开源练习的选题方向。实际产品能力应核对当前文档。"
+  },
+  "field": {
+    "title": "交付实战",
+    "label": "开源库第 6–10 章强化练习",
+    "description": "从进场到上线，每章 5 道。练习读懂证据、验收条件和谁该做决定。",
+    "url": "https://github.com/corpdock-ai/tencent-fde-tccp-prep/blob/main/data/advanced_ch06_10.json",
+    "note": "按后五章高阶题的考点分布选材，重新设计案例和数据，不采用第三方难度或命中率预测。"
+  },
+  "history": {
+    "title": "历史样题考点",
+    "label": "开源库历史模拟题整理",
+    "description": "把历史 15 个样题考点对应到站内练习，与原题共用一份进度。",
+    "url": "https://github.com/corpdock-ai/tencent-fde-tccp-prep/blob/main/data/official_mock_15.json",
+    "note": "第三方整理，题号只用于对照考点，不能当作官方答案。"
+  }
+}
